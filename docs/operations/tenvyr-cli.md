@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-23
+last_verified: 2026-12-24
 sources:
   - packages/cli/bin/tenvyr.mjs
   - packages/cli/src/main.mjs
@@ -38,7 +38,9 @@ export PATH="$prefix/bin:$PATH"
 tenvyr --version
 ```
 
-The link needs the installation checkout and its `scripts/dev.mjs`. Keep
+The link runs `packages/cli/bin/tenvyr.mjs` directly. Preserve its executable
+bit when copying the installation. The link needs the installation checkout
+and its `scripts/dev.mjs`. Keep
 `$HOME/.local/bin` on PATH in future shells. Use a separate target checkout.
 
 ```sh

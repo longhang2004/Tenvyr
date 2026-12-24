@@ -2356,6 +2356,7 @@
       ],
       "tests": [
         "packages/cli/test",
+        "packages/cli/test/stack.test.mjs",
         "scripts/dev-ux.test.mjs",
         "frontend/src/lib/tenvyr-api/client.test.mjs",
         "backend/control-plane/src/test/java/io/tenvyr/control/RuntimeIntegrationCheck.java",
