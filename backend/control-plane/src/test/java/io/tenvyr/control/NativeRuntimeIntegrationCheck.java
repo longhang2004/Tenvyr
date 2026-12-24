@@ -58,6 +58,7 @@ public final class NativeRuntimeIntegrationCheck {
                     check(fixture.db.one("SELECT state FROM workspace_executions WHERE \"ownerRunId\"=?",runId).path("state").asText().equals("PRESERVED"),"native workspace preserved after terminal decision");
                 }
             }
+            io.tenvyr.executorhost.CodexSessionCheck.run(fixture.db);
         }finally{try(var paths=Files.walk(root)){for(Path path:paths.sorted(Comparator.reverseOrder()).toList())Files.delete(path);}}
         System.out.println("NativeRuntimeIntegrationCheck: "+checks+" real database-authority/native-coordinator checks passed");
     }

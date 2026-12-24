@@ -322,6 +322,8 @@ export function buildManifest(env = process.env) {
 
   const sharedDevEnv = {
     ...env,
+    // Compose advertises kafka:9092 to containers and localhost:29092 to host processes.
+    KAFKA_BROKERS: env.KAFKA_BROKERS ?? "127.0.0.1:29092",
     ORCHESTRATOR_URL: env.ORCHESTRATOR_URL ?? `http://127.0.0.1:${orchestratorPort}`,
     GATEWAY_URL: env.GATEWAY_URL ?? `http://127.0.0.1:${gatewayPort}`,
     TENVYR_LOG_LEVEL: env.TENVYR_LOG_LEVEL ?? "normal",
@@ -659,7 +661,12 @@ export async function runLauncher(
     }
 
     /* --- readiness gates: a live process is NOT readiness --- */
-    const readinessTimeoutMs = io.readinessTimeoutMs ?? 180_000;
+    const envReadinessTimeout = Number(process.env.TENVYR_READY_TIMEOUT_MS ?? "");
+    const readinessTimeoutMs =
+      io.readinessTimeoutMs ??
+      (Number.isFinite(envReadinessTimeout) && envReadinessTimeout > 0
+        ? envReadinessTimeout
+        : 180_000);
     for (const service of manifest.services) {
       if (abort()) return abortReturn();
       const url = `${service.url}${service.health}`;

@@ -6,6 +6,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--workspace-read" {
+		if !workspaceRead(os.Stdin, os.Stdout) {
+			fmt.Fprintln(os.Stderr, "Workspace read refused")
+			os.Exit(126)
+		}
+		return
+	}
 	if err := run(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "Tenvyr process launcher:", err)
 		os.Exit(126)

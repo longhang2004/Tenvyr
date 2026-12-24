@@ -39,7 +39,7 @@ public final class ControlIntegrationCheck {
             Files.writeString(proof,Json.stringify(Json.object("capsule",authority.capsules.build(id),"capsuleSummary",workbench.capsuleFor(id),"connections",workbench.connectionCards(),"executions",workbench.executionSummaries(1),"projection",workbench.executionProjection(id),"attention",new AttentionService(fixture.db).attention())));
             ProcessBuilder oracle=new ProcessBuilder("node","scripts/backend-capsule-oracle.mjs").directory(root.toFile()).inheritIO();
             oracle.environment().putAll(Map.of("TZ","UTC","TENVYR_TEST_SCHEMA",fixture.schema(),"TENVYR_EXECUTION_ID",id,"TENVYR_JAVA_CAPSULE_PATH",proof.toString()));
-            Process process=oracle.start();if(!process.waitFor(20,TimeUnit.SECONDS)){process.destroyForcibly();throw new AssertionError("Original read-model comparison timed out");}
+            Process process=oracle.start();if(!process.waitFor(90,TimeUnit.SECONDS)){process.destroyForcibly();throw new AssertionError("Original read-model comparison timed out");}
             check(process.exitValue()==0,"capsule/hash and read-model parity against original production services");
         }finally{Files.deleteIfExists(proof);}
     }
@@ -55,7 +55,7 @@ public final class ControlIntegrationCheck {
                 Main control=new Main(fixture.db,env);
                 try {
                     check(control.start()==port,"real composition starts");
-                    check(fixture.db.query("SELECT * FROM migrations").size()==27,"exact migration inventory");
+                    check(fixture.db.query("SELECT * FROM migrations").size()==30,"exact migration inventory");
                     check(Migrator.migrate(fixture.db).isEmpty(),"existing migration ledger untouched");
                     check(request("/health",null).path("ready").asBoolean(),"complete migrated schema is ready");
                     var instant=java.time.Instant.parse("2026-10-15T01:02:03.123Z");

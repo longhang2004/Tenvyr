@@ -241,5 +241,32 @@
     "source": "services/orchestrator/src/database/migrations/1722270026000-WorkspaceReleaseLock.ts",
     "upStatements": 1,
     "downStatements": 1
+  },
+  {
+    "timestamp": 1722270027000,
+    "name": "CodexSessions1722270027000",
+    "up": "CodexSessions1722270027000.up.json",
+    "down": "CodexSessions1722270027000.down.json",
+    "source": "services/orchestrator/src/database/migrations/1722270027000-CodexSessions.ts",
+    "upStatements": 1,
+    "downStatements": 1
+  },
+  {
+    "timestamp": 1722270028000,
+    "name": "CodexAccounts1722270028000",
+    "up": "CodexAccounts1722270028000.up.json",
+    "down": "CodexAccounts1722270028000.down.json",
+    "source": "services/orchestrator/src/database/migrations/1722270028000-CodexAccounts.ts",
+    "upStatements": 1,
+    "downStatements": 1
+  },
+  {
+    "timestamp": 1722270029000,
+    "name": "HarnessToolCalls1722270029000",
+    "up": "HarnessToolCalls1722270029000.up.json",
+    "down": "HarnessToolCalls1722270029000.down.json",
+    "source": "services/orchestrator/src/database/migrations/1722270029000-HarnessToolCalls.ts",
+    "upStatements": 2,
+    "downStatements": 1
   }
 ]

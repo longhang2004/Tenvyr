@@ -635,6 +635,7 @@ describe("dev launcher dynamic bridge composition (buildManifest)", () => {
     assert.ok(orch);
     assert.ok(host);
 
+    assert.equal(orch.env.KAFKA_BROKERS, "127.0.0.1:29092");
     assert.equal(orch.env.HTTP_AGENT_CALLBACK_BASE_URL, "http://127.0.0.1:3001");
     assert.equal(orch.env.HTTP_AGENT_ALLOW_INSECURE, "true");
     assert.equal(orch.env.LOCAL_EXECUTOR_HOST_URL, "http://127.0.0.1:3002/v1/runs");
@@ -664,6 +665,7 @@ describe("dev launcher dynamic bridge composition (buildManifest)", () => {
 
   test("EXPLICIT OVERRIDES: preserves operator provided URLs and origins", () => {
     const manifest = buildManifest({
+      KAFKA_BROKERS: "broker.internal:9092",
       HTTP_AGENT_CALLBACK_BASE_URL: "https://orchestrator.internal:8443",
       LOCAL_EXECUTOR_HOST_URL: "http://host.internal:9000/v1/runs",
       EXECUTOR_HOST_CALLBACK_ALLOWED_ORIGINS: "https://orchestrator.internal:8443",
@@ -676,6 +678,7 @@ describe("dev launcher dynamic bridge composition (buildManifest)", () => {
       orch.env.HTTP_AGENT_CALLBACK_BASE_URL,
       "https://orchestrator.internal:8443",
     );
+    assert.equal(orch.env.KAFKA_BROKERS, "broker.internal:9092");
     assert.equal(orch.env.HTTP_AGENT_ALLOW_INSECURE, "false");
     assert.equal(orch.env.LOCAL_EXECUTOR_HOST_URL, "http://host.internal:9000/v1/runs");
     assert.equal(

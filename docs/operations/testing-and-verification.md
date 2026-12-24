@@ -3,9 +3,12 @@ title: Testing and Verification
 status: current
 audience:
   - developer
-last_verified: 2026-10-16
+last_verified: 2026-12-23
 sources:
   - package.json
+  - frontend/src/app/runs/new/page.tsx
+  - frontend/src/app/runs/[executionId]/page.tsx
+  - frontend/src/lib/tenvyr-api/client.test.mjs
   - packages/worker/package.json
   - services/orchestrator/package.json
   - services/orchestrator/src/agent-adapters/http-java-worker.integration.spec.ts
@@ -152,6 +155,7 @@ Frontend checks are non-interactive:
 ```bash
 pnpm --filter frontend lint
 pnpm --filter frontend typecheck
+pnpm --filter frontend test
 pnpm --filter frontend test:safe-preview
 pnpm --filter frontend build
 ```
@@ -170,6 +174,38 @@ Static Compose output alone does not prove the golden path. On failure, capture
 the named project's service logs before shutdown. The smoke verifies health,
 idempotent seed, success, retry-once, expected Python and Java-backed steps,
 attempt counts, and dashboard/API URLs.
+
+### Workbench browser check
+
+Use an isolated stack, an unrelated clean Git repository and an offline
+worker that writes only in its assigned worktree. Keep live accounts out
+of this check. Use the [CLI guide](tenvyr-cli.md) for setup.
+
+1. Open `/runs/new` with no ready connection. Confirm launch is disabled.
+   Register and test a local connection supporting invocation and structured
+   results. Reload and check the proposed team.
+2. At 390 px, open **Full New Run form**, choose the connection for all
+   three roles and remove any unused worker adapter. Expand **Advanced
+   Guardrails**. Check both 320 and 390 px widths with this browser console
+   assertion, then launch the run and open **View changes**.
+
+   ```js
+   const content = document.querySelector(".main-content")
+   console.assert(content.clientHeight > 0 && content.scrollWidth === content.clientWidth)
+   ```
+
+3. In **Automatic team**, start a goal that waits for human review. Attach
+   with `tenvyr resume <executionId>`. Interrupt a projection request and
+   check that decisions are disabled until reconnection. Dismiss the first
+   confirmation, then approve. Exercise denial and cancellation in separate runs.
+4. Send a follow-up that reads the previous edit and adds a line. Check the
+   source and destination IDs, child diff, clean source and loss of parent
+   diff access. Submit a different goal from the parent and confirm the
+   existing child ID appears. Use `/new` to start independently.
+5. For a retry check, intercept a start or continuation in Playwright.
+   Let the server commit with `route.fetch()`, then drop only that response
+   with `route.abort()`. Retry the unchanged request from the same page.
+   Check that the key and execution ID match and the outcome is `duplicate`.
 
 ## Docker and formatting
 

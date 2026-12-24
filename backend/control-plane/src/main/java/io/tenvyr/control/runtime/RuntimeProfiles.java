@@ -7,6 +7,7 @@ import java.util.*;
 
 /** Version-pinned, fixed argv from the retained executable runtime contracts. */
 public final class RuntimeProfiles {
+    static final String APP_SERVER_VERSION = "0.163.0";
     private RuntimeProfiles() {}
     public static final List<String> KINDS=List.of("codex","claude","opencode");
     public static ObjectNode template(String kind) {
@@ -20,5 +21,42 @@ public final class RuntimeProfiles {
         if(kind.equals("claude"))t.set("authProbe",Json.object("args",Json.array("auth","status"),"authExitCodes",Json.array(1)));
         return t;
     }
-    public static ObjectNode buildRuntimeConnectionProfile(JsonNode input){String kind=Json.text(input,"runtimeKind");ObjectNode t=template(kind),cli=Json.object("command",input.get("executable"),"args",t.get("runArgs"),"modelArgvPrefix",t.get("modelArgvPrefix"),"probe",t.get("probe"),"envAllowlist",RuntimeOnboardingService.safeEnvironment());if(t.has("authProbe"))cli.set("authProbe",t.get("authProbe"));ObjectNode profile=Json.object("name",input.get("name"),"executorId",input.get("executorId"),"runtimeKind",kind,"version",Json.text(input,"version",Json.text(t,"pinnedVersion")),"credentialRefs",input.has("credentialRefs")?input.get("credentialRefs"):Json.array(),"declaredCapabilities",input.has("declaredCapabilities")?input.get("declaredCapabilities"):t.get("declaredCapabilities"),"cli",cli);return RuntimeConnectionService.parseConnectionProfile(profile);}
+    static boolean useAppServer(JsonNode input) {
+        if (!input.has("codexTransport")) return false;
+        if (!"codex".equals(Json.text(input, "runtimeKind")) ||
+                !"app-server".equals(input.path("codexTransport").textValue())) {
+            throw new RuntimeFailure("PAYLOAD_INVALID", "codexTransport must be app-server and requires runtimeKind codex");
+        }
+        return true;
+    }
+
+    static JsonNode appServerArgs() {
+        return Json.array("app-server", "--listen", "stdio://");
+    }
+
+    public static ObjectNode buildRuntimeConnectionProfile(JsonNode input) {
+        String kind = Json.text(input, "runtimeKind");
+        ObjectNode t = template(kind);
+        boolean appServer = useAppServer(input);
+        String version = appServer ? APP_SERVER_VERSION : Json.text(input, "version", Json.text(t, "pinnedVersion"));
+        ObjectNode cli = Json.object("command", input.get("executable"),
+                "args", appServer ? appServerArgs() : t.get("runArgs"),
+                "envAllowlist", RuntimeOnboardingService.safeEnvironment());
+        JsonNode capabilities = input.has("declaredCapabilities") ? input.get("declaredCapabilities") : t.get("declaredCapabilities");
+        if (appServer) {
+            cli.set("probe", Json.object("args", Json.array("--version"), "expectsVersion", true));
+            cli.set("authProbe", t.get("probe"));
+            capabilities = Json.object("invocation", Json.object("supported", true, "source", "configured", "version", version),
+                    "structuredResult", Json.object("supported", true, "source", "configured", "version", version),
+                    "localProcessTermination", Json.object("supported", true, "source", "configured"));
+        } else {
+            cli.set("modelArgvPrefix", t.get("modelArgvPrefix"));
+            cli.set("probe", t.get("probe"));
+            if (t.has("authProbe")) cli.set("authProbe", t.get("authProbe"));
+        }
+        return RuntimeConnectionService.parseConnectionProfile(Json.object("name", input.get("name"),
+                "executorId", input.get("executorId"), "runtimeKind", kind, "version", version,
+                "credentialRefs", input.has("credentialRefs") ? input.get("credentialRefs") : Json.array(),
+                "declaredCapabilities", capabilities, "cli", cli));
+    }
 }

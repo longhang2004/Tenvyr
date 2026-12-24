@@ -204,7 +204,8 @@
    "limitations": [
     "Thin HTTP and WebSocket relay; no production agent-memory API",
     "API and Gateway webhook endpoints are unauthenticated by design in Milestone 0; authentication is an explicit future security requirement before externally exposed production deployment or auth milestones",
-    "Local boundary: loopback default bind; CORS_ORIGIN is a bounded explicit allow-list shared by HTTP and WebSocket; a literal '*' fails closed"
+    "Local boundary: loopback default bind; CORS_ORIGIN is a bounded explicit allow-list shared by HTTP and WebSocket; a literal '*' fails closed",
+    "Java gateway forwards 51 routes, including POST continuation and GET execution diff. GatewayCheck verifies the route list, body forwarding and loopback behavior."
    ],
    "java_go": {
     "disposition": "migrated",
@@ -401,9 +402,10 @@
    "sources": ["scripts/setup-check.mjs", "scripts/dev.mjs"],
    "tests": ["scripts/setup-check.mjs", "scripts/dev-ux.test.mjs"],
    "docs": ["docs/operations/local-development.md"],
-   "limitations": [
-    "Reports machine state and actions but does not install or reconfigure prerequisites"
-   ],
+    "limitations": [
+     "Reports machine state and actions but does not install or reconfigure prerequisites",
+     "Per-service readiness budget defaults to 180s and is raisable for slow filesystems via TENVYR_READY_TIMEOUT_MS"
+    ],
    "java_go": {
     "disposition": "retained-original-scope",
     "verification": "default Java launcher, source reload and interrupt-during-reload passed",
@@ -735,6 +737,63 @@
    }
   },
   {
+   "id": "codex-app-server-stdio",
+   "status": "implemented",
+   "sources": [
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/RuntimeProfiles.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchCommandService.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccounts.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccountClient.java",
+    "backend/platform/src/main/java/io/tenvyr/platform/CodexAccount.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/Coordination.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/engine/ExecutionService.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/engine/ResultInboxService.java",
+    "services/orchestrator/src/database/migrations/1722270028000-CodexAccounts.ts",
+    "frontend/src/app/runtimes/CodexAccounts.tsx",
+    "backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexAppServer.java",
+    "backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexSession.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/engine/RuntimeRecoveryService.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java",
+    "services/orchestrator/src/database/migrations/1722270027000-CodexSessions.ts",
+    "backend/executor-host/src/main/java/io/tenvyr/executorhost/Supervisor.java",
+    "frontend/src/app/runs/new/page.tsx",
+    "frontend/src/app/runs/[executionId]/page.tsx",
+    "frontend/src/app/runtimes/page.tsx"
+   ],
+   "tests": [
+    "backend/control-plane/src/test/java/io/tenvyr/control/runtime/RuntimeCheck.java",
+    "backend/control-plane/src/test/java/io/tenvyr/executorhost/CodexSessionCheck.java",
+    "backend/control-plane/src/test/java/io/tenvyr/control/runtime/CodexAccountCheck.java",
+    "backend/control-plane/src/test/java/io/tenvyr/control/CodexAccountsIntegrationCheck.java",
+    "frontend/src/lib/tenvyr-api/picker-readiness.test.mjs",
+    "backend/executor-host/src/test/java/io/tenvyr/executorhost/ExecutorHostCheck.java",
+    "backend/executor-host/src/test/java/io/tenvyr/executorhost/ExecutorHostIntegrationCheck.java",
+    "frontend/src/lib/tenvyr-api/client.test.mjs"
+   ],
+   "docs": [
+    "docs/architecture/executors/native-integrations.md",
+    "docs/architecture/executors/runtime-connections.md",
+    "docs/architecture/coordination-loop.md",
+    "docs/architecture/workbench.md",
+    "docs/architecture/executors/local-executor-host.md"
+   ],
+   "limitations": [
+    "Java host for Codex 0.163.0, read-only and ephemeral by default. Opt-in persistent threads are scoped to one team run, workspace lease, role, revision, model and local login",
+    "Named Codex profiles support device login, quota checks and independent role conversations for a trusted local operator. Profiles share OS permissions. The hashed username and ChatGPT email cannot distinguish subscriptions sharing an email",
+    "Quota pauses apply to managed Codex connections only. Refresh after reset. No silent account rotation, live model probe or interactive approvals. Expiry clears Tenvyr references only",
+    "Interrupt is best effort with process termination fallback. Uncertain submissions require review. Signed callbacks report verified usage deltas on success only. Paid subscription behavior is unverified"
+   ],
+   "java_go": {
+    "disposition": "migrated",
+    "sources": ["backend/executor-host/src/main", "backend/control-plane/src/main"],
+    "checks": [
+     "backend/executor-host/src/test/java/io/tenvyr/executorhost/ExecutorHostIntegrationCheck.java",
+     "backend/control-plane/src/test/java/io/tenvyr/control/CodexAccountsIntegrationCheck.java"
+    ],
+    "verification": "Offline device flow, single-account and mixed-team runs, quota pause and recovery, signed HTTP callbacks, PostgreSQL checkpoints and local Codex binary with simulated account and model"
+   }
+  },
+  {
    "id": "local-executor-host",
    "status": "implemented",
    "sources": [
@@ -773,7 +832,7 @@
     "Remote cancel is not supported (HTTP executor capability stays false); deadline/shutdown kills are the cancel mechanism",
     "Orphaned children from a crashed host are terminated on restart, never adopted or re-spawned",
     "Local/operator-only while the external exposure gate is open",
-    "pnpm dev still defaults to the TypeScript host"
+    "pnpm dev defaults to the Java backend and its Go process launcher. Alternate hosts do not implement the Codex App Server exchange"
    ],
    "java_go": {
     "disposition": "migrated",
@@ -1161,6 +1220,7 @@
    "tests": [
     "backend/operations/src/test/java/io/tenvyr/operations/OperationsCheck.java",
     "backend/operations/src/test/java/io/tenvyr/operations/OperationsIntegrationCheck.java",
+    "scripts/self-hosted/recovery.test.mjs",
     "scripts/self-hosted/contract.test.mjs",
     "services/orchestrator/src/database/postgres.integration.spec.ts",
     "services/orchestrator/src/app.controller.spec.ts"
@@ -1197,6 +1257,10 @@
    "id": "operator-workbench-projections",
    "status": "implemented",
    "sources": [
+    "frontend/src/components/app-shell/AppShell.tsx",
+    "frontend/src/app/globals.css",
+    "frontend/src/app/runs",
+    "frontend/src/lib/tenvyr-api/client.ts",
     "backend/control-plane/src/main",
     "services/orchestrator/src/services/workbench-projection.service.ts",
     "services/orchestrator/src/workbench.controller.ts",
@@ -1207,6 +1271,7 @@
     "services/gateway/src/app.controller.ts"
    ],
    "tests": [
+    "frontend/src/lib/tenvyr-api/client.test.mjs",
     "backend/control-plane/src/test/java/io/tenvyr/control/engine/EngineIntegrationCheck.java",
     "backend/control-plane/src/test/java/io/tenvyr/control/ControlIntegrationCheck.java",
     "backend/control-plane/src/test/java/io/tenvyr/control/RuntimeIntegrationCheck.java",
@@ -1217,11 +1282,13 @@
    ],
    "docs": ["docs/architecture/workbench.md"],
    "limitations": [
+    "Chromium verification covered automatic and full team launch, reconnect, approval, denial, cancellation, lost receipts and a worktree handoff with a local generic CLI fixture. No live subscription was used.",
     "M10 milestone implemented: bounded read projections, idempotent command surface with audit, accessible Workbench shell, inspection, deterministic offline demo, and full VERIFY (incl. live showcase smoke) are in place",
     "Milestone closure is Sol's decision; M10 accepted by independent Tech Lead review (Sol closure remains Sol's decision)",
     "External Production Exposure Gate stays OPEN: the workbench surface is loopback/private trusted-operator only",
     "Design-partner interviews: 0 this cycle; no discovery-gated program is promoted without real evidence",
-    "M10 closure hardening (implementer): Runtime Connection create/revise/test/revoke run through the audited idempotent command layer \u2014 operator-action evidence commits in the same transaction as the authority mutation; same idempotency key with a conflicting payload is rejected (IDEMPOTENCY_CONFLICT); repeated revoke commands produce one effective transition; gateway proxies and the Workbench page send idempotency keys"
+    "M10 closure hardening (implementer): Runtime Connection create/revise/test/revoke run through the audited idempotent command layer \u2014 operator-action evidence commits in the same transaction as the authority mutation; same idempotency key with a conflicting payload is rejected (IDEMPOTENCY_CONFLICT); repeated revoke commands produce one effective transition; gateway proxies and the Workbench page send idempotency keys",
+    "Phase 2 bounded diff read: GET /workbench/executions/:executionId/diff is a read-only projection over the execution's authorized lease; it returns known=false instead of an empty change set when no authorized path exists, and strips terminal escape sequences before a client renders them"
    ],
    "java_go": {
     "disposition": "migrated",
@@ -1268,7 +1335,9 @@
     "Milestone closure is Sol's decision; M9 accepted by independent Tech Lead review (Sol closure remains Sol's decision)",
     "Connection-kind worker selectors are recorded on compiled steps, enforced at batch admission, and the typed selection freezes the connection revision at attempt claim; dispatch-time enforcement beyond admission is the existing M8 mechanism",
     "M9-S8 closure hardening (implementer): run-creation authority parity (startRun/startRunWithManager enforce role connection claims + executor allowlist inside the create transaction; the manager path can no longer bypass them); concurrent equivalent starts converge on exactly one run (execution-row lock + unique-violation re-read); exact iteration identity at batch admission (current iteration only); Planner attempt ownership gate (same execution/iteration/Coordinator-owned step, terminal SUCCESS, frozen plan revision); strict baseRevision (proposal base == Planner frozen revision; active revision must still equal it, else deterministic STALE with no worker activation and no silent rebase); the Planner step input carries the frozen plan revision so truthful planners can declare it",
-    "M9-S8 closure hardening 2 (implementer): EXACT TaskBatch iteration identity \u2014 the untrusted proposal's embedded iterationNumber must equal run.currentIterationNumber (older and future proposal iterations are rejected with the same ITERATION_NOT_FOUND evidence as the caller-declared identity, before any worker/verifier materialization or plan revision creation; Postgres regressions for current=2/input=2 with proposal 1 and 3); the precheck/propose silent-rebase race is closed by acquiring the EXECUTION row lock BEFORE the authoritative active-revision check and holding it through proposal creation and activation \u2014 an authorized PlanPatch activating N+1 can never interleave between the check and the base-revision pin (T1 linearizes first with base N preserved and T2 becomes STALE, or T2 wins first and T1 is deterministically STALE; real-Postgres race tests with explicit pg_stat_activity lock-wait barriers prove both linearizations)"
+    "M9-S8 closure hardening 2 (implementer): EXACT TaskBatch iteration identity \u2014 the untrusted proposal's embedded iterationNumber must equal run.currentIterationNumber (older and future proposal iterations are rejected with the same ITERATION_NOT_FOUND evidence as the caller-declared identity, before any worker/verifier materialization or plan revision creation; Postgres regressions for current=2/input=2 with proposal 1 and 3); the precheck/propose silent-rebase race is closed by acquiring the EXECUTION row lock BEFORE the authoritative active-revision check and holding it through proposal creation and activation \u2014 an authorized PlanPatch activating N+1 can never interleave between the check and the base-revision pin (T1 linearizes first with base N preserved and T2 becomes STALE, or T2 wins first and T1 is deterministically STALE; real-Postgres race tests with explicit pg_stat_activity lock-wait barriers prove both linearizations)",
+    "The planner receives validated task examples when available, allowed workers and targets, remaining bounds and bounded feedback from the previous verifier.",
+    "Claim and dispatch serialize coordinated attempts per physical execution path. The local host holds a PostgreSQL lock through process drain. External workers cannot guarantee drain after connectivity loss."
    ],
    "java_go": {
     "disposition": "migrated",
@@ -1523,7 +1592,7 @@
     "Artifact resolution still executes per claim (resolved references are a load-bearing fingerprint input)",
     "Workspace dirty CONTENT is not hashed (dirty flag participates; no production path projects file bytes into the envelope)",
     "Coordination worker inputs remain planner-authored; the bundle covers the context-envelope projection path only",
-    "Full runtime session reuse is not implemented; all current invocations are single-shot FRESH",
+    "Opt-in Codex App Server threads support resumed turns on the Java host. Other CLI invocations remain fresh",
     "Usage evidence appears only when the runtime reports it; Tenvyr never infers cache hits from ContextBundle matches"
    ],
    "java_go": {
@@ -1576,7 +1645,8 @@
     "External git mutations are never transactional with PostgreSQL; the ALLOCATING-before-git lifecycle + reconciliation fail closed (never falsely READY)",
     "Workspace dirty CONTENT is not hashed; git-worktree isolation is opt-in per run (default shared)",
     "Safe Release implementation: durable operator intent + ACTIVE-only target ownership (workspace_release_locks and releaseOperationId are retired atomically with terminal lease state), exactly-one Git owner via CAS and pg_advisory_xact_lock, tri-state worktree evidence (REGISTERED/ABSENT/UNKNOWN with UNKNOWN fail-closed), exact EXECUTING ownerProcessId/ownerToken at the Git boundary, truthful stale new-UUID recovery with performedByOperationId provenance, orphan-lock reconciliation that never deletes pending owners, preservation-first cleanup without --force, and pure-read Attention. PostgreSQL coverage includes same-key and different-key barriers, dirty/operational/unknown branches, orphan locks, authorization attacks, new-UUID recovery, null paths, and Git invocation counts. Independent PP1 closure is still a Technical Lead decision.",
-    "No automatic merge/push/branch deletion; cleanup refuses dirty worktrees by default"
+    "No automatic merge/push/branch deletion; cleanup refuses dirty worktrees by default",
+    "GET /api/workbench/executions/:id/diff reports up to 128 paths with staged and unstaged status, binary markers and available counts. Git capture is capped at 16 KiB per process. Patch contents stay local."
    ],
    "java_go": {
     "disposition": "migrated",
@@ -1655,8 +1725,10 @@
    ],
    "docs": ["docs/architecture/handoff.md"],
    "limitations": [
-    "Source run must be TERMINAL; preserved git-worktree transfer is exclusive (source lease TRANSFERRED, destination gets a NEW lease \u2014 concurrent continuation fails closed)",
+    "Exclusive transfer requires a terminal source and its preserved worktree. The child receives a new lease. Retries reuse the original receipt before checking mutable state.",
     "Bundle is a bounded projection of durable truth (references only); it is not session migration, chat-history copying, or deterministic replay",
+    "One source bundle has one successor. A different goal or team returns HANDOFF_INTENT_CONFLICT naming the child.",
+    "An optional normalized followUpGoal sets the child goal. Omission keeps the source goal. Audit stores its hash and immutable source bundle hash.",
     "No automatic merge-to-main/push/branch deletion; no task-collision guard"
    ],
    "java_go": {
@@ -1669,6 +1741,67 @@
     ],
     "verification": "real integration and cutover gates; latest published tree verified by required CI"
    }
+  },
+  {
+   "id": "tenvyr-harness-tool-calling",
+   "status": "partial",
+   "sources": [
+    "backend/worker/src/main/java/io/tenvyr/worker/Harness.java",
+    "backend/worker/src/main/java/io/tenvyr/worker/LocalChatModel.java",
+    "backend/worker/src/main/java/io/tenvyr/worker/WorkspaceTools.java",
+    "backend/platform/src/main/java/io/tenvyr/platform/WorkspaceToolSchema.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessTools.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkspaceRead.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/engine/HttpAgentAdapter.java",
+    "backend/control-plane/src/main/java/io/tenvyr/control/engine/RuntimeRecoveryService.java",
+    "backend/executor-host/native/workspace_linux.go",
+    "backend/platform/src/main/resources/db/HarnessToolCalls1722270029000.up.json",
+    "services/orchestrator/src/database/migrations/1722270029000-HarnessToolCalls.ts",
+    "backend/worker/src/main/java/io/tenvyr/worker/Worker.java",
+    "scripts/java-backend.sh"
+   ],
+   "tests": [
+    "backend/worker/src/test/java/io/tenvyr/worker/HarnessCheck.java",
+    "backend/worker/src/test/java/io/tenvyr/worker/WorkerIntegrationCheck.java",
+    "backend/control-plane/src/test/java/io/tenvyr/control/HarnessIntegrationCheck.java",
+    "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
+    "backend/executor-host/native/workspace_linux_test.go",
+    "scripts/backend-database-check.mjs"
+   ],
+   "docs": ["docs/architecture/workers/tenvyr-harness.md"],
+   "limitations": [
+    "Opt-in loopback model with a non-streaming Chat Completions subset. The integration checks use a scripted model.",
+    "Standalone steps read supplied strings. Opt-in Linux team workers also support lease-bound read_file, search, single-file Git diff and preview_patch. No patch application, user commands, approval resumption, delegation or MCP.",
+    "The PostgreSQL ledger retains bounded tool results, which may contain source text. An uncertain claim is never re-executed. Inference deduplication remains process-local.",
+    "A current worker manifest, operator-enabled tools and a separate control-plane dispatch key are required. No general remote interrupt or per-turn spend grant."
+   ]
+  },
+  {
+   "id": "interactive-cli",
+   "status": "implemented",
+   "sources": [
+    "packages/cli/bin/tenvyr.mjs",
+    "packages/cli/src",
+    "scripts/dev.mjs",
+    "frontend/src/app/runs",
+    "backend/control-plane/src/main/java/io/tenvyr/control/runtime"
+   ],
+   "tests": [
+    "packages/cli/test",
+    "scripts/dev-ux.test.mjs",
+    "frontend/src/lib/tenvyr-api/client.test.mjs",
+    "backend/control-plane/src/test/java/io/tenvyr/control/RuntimeIntegrationCheck.java",
+    "backend/control-plane/src/test/java/io/tenvyr/control/runtime/ContinuationCheck.java"
+   ],
+   "docs": [
+    "docs/operations/tenvyr-cli.md"
+   ],
+   "limitations": [
+    "Linux and WSL2 support a locally linked CLI. A separate trusted installation provides the Java and Go launcher. Runtime authentication stays in Workbench.",
+    "Two linked CLI processes shared one cold start on Docker Desktop under WSL2. Local Compose uses PostgreSQL and, when configured, Kafka via 127.0.0.1:29092 and ZooKeeper. Ports 9092 and 29092 must be free for a fresh Kafka stack.",
+    "The CLI and Workbench show authorized change metadata only. Tool evidence may be unavailable. Codex App Server stays read-only.",
+    "Warm CLI verification used a temporary PostgreSQL cluster, Java gateway and control plane, Go launcher and an offline native writer. No paid provider was contacted."
+   ]
   }
  ],
  "backend_migration": {

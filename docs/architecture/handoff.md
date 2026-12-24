@@ -62,6 +62,15 @@ reasoning, arbitrary tool output, or Capsule blobs; it is bounded at
 4. The `handoffs` row (unique `(sourceExecutionId, bundleHash)`) is the
    durable lineage; the destination Capsule records it
    (`coordination.run.handoff`).
+5. Omit `followUpGoal` to retain the original goal. If present it must be
+   nonblank text of at most 4096 characters after normalization. Only its
+   hash enters the command audit. The child receives the new goal alongside
+   the original bounded bundle. The source remains unchanged.
+6. An identical command key recovers the recorded receipt before rebuilding
+   mutable state. Changed payloads conflict. Under the source run lock, an
+   identical goal and team with a new key can recover the same child.
+   A different goal or team returns `HANDOFF_INTENT_CONFLICT` naming that
+   child. The existing `UQ_handoff_source_bundle` constraint remains intact.
 
 ## Workspace ownership
 
@@ -71,8 +80,8 @@ reasoning, arbitrary tool output, or Capsule blobs; it is bounded at
   source lease keeps its identity as `TRANSFERRED` (the source Capsule
   never loses where it executed) and the destination receives a NEW lease
   on the same physical worktree — two runs never share an IN_USE lease;
-  a concurrent continuation fails closed (`LEASE_NOT_AVAILABLE`), never a
-  false READY.
+  concurrent continuations serialize on the source run. Only the same
+  intent may recover the resulting child.
 - Shared mode allocates a fresh shared lease for the destination.
 - Uncommitted work is preserved through the transfer — it is never copied
   by pretending HEAD contains it.

@@ -792,6 +792,12 @@
         "sourceDecorator": "Column"
       },
       {
+        "name": "codexSessions",
+        "type": "jsonb",
+        "nullable": true,
+        "sourceDecorator": "Column"
+      },
+      {
         "name": "phase",
         "type": "varchar",
         "nullable": false,
@@ -1596,6 +1602,106 @@
     ]
   },
   {
+    "table": "harness_tool_calls",
+    "class": "HarnessToolCallEntity",
+    "source": "services/orchestrator/src/entities/harness-tool-call.entity.ts",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "nullable": false,
+        "sourceDecorator": "PrimaryGeneratedColumn",
+        "primary": true,
+        "generated": true
+      },
+      {
+        "name": "stepAttemptId",
+        "type": "uuid",
+        "nullable": false,
+        "sourceDecorator": "Column"
+      },
+      {
+        "name": "callId",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 128
+      },
+      {
+        "name": "tool",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 64
+      },
+      {
+        "name": "schemaVersion",
+        "type": "integer",
+        "nullable": false,
+        "sourceDecorator": "Column"
+      },
+      {
+        "name": "actionHash",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 64
+      },
+      {
+        "name": "role",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 32
+      },
+      {
+        "name": "workspaceExecutionId",
+        "type": "uuid",
+        "nullable": false,
+        "sourceDecorator": "Column"
+      },
+      {
+        "name": "policyHash",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 64
+      },
+      {
+        "name": "decision",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 24
+      },
+      {
+        "name": "status",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 24
+      },
+      {
+        "name": "result",
+        "type": "jsonb",
+        "nullable": true,
+        "sourceDecorator": "Column"
+      },
+      {
+        "name": "createdAt",
+        "type": "timestamptz",
+        "nullable": false,
+        "sourceDecorator": "CreateDateColumn"
+      },
+      {
+        "name": "updatedAt",
+        "type": "timestamptz",
+        "nullable": false,
+        "sourceDecorator": "UpdateDateColumn"
+      }
+    ]
+  },
+  {
     "table": "model_sources",
     "class": "ModelSourceEntity",
     "source": "services/orchestrator/src/entities/model-source.entity.ts",
@@ -2303,6 +2409,12 @@
         "nullable": true,
         "sourceDecorator": "Column",
         "length": 128
+      },
+      {
+        "name": "codexAccount",
+        "type": "jsonb",
+        "nullable": true,
+        "sourceDecorator": "Column"
       },
       {
         "name": "createdAt",

@@ -14,11 +14,13 @@ import java.util.*;
 public final class Main implements AutoCloseable {
     public record Started(String agent,InetSocketAddress address,Worker worker){}
     public interface Authority {
+        default Db sessionDatabase() { return null; }
         ObjectNode revision(String connectionId,int revisionNumber);
         ObjectNode workspace(String workspaceId);
         ObjectNode executionWorkspace(String workspaceExecutionId,String executionId);
     }
     public static Authority database(Db db){return new Authority(){
+        public Db sessionDatabase() { return db; }
         public ObjectNode revision(String id,int revision){return db.one("SELECT profile,\"configHash\",capabilities FROM connection_revisions WHERE \"connectionId\"=? AND \"revisionNumber\"=?",id,revision);}
         public ObjectNode workspace(String id){return db.one("SELECT path,snapshot FROM workspaces WHERE id=?",id);}
         public ObjectNode executionWorkspace(String id,String execution){return db.one("SELECT w.* FROM workspace_executions w JOIN coordination_runs r ON r.id=w.\"ownerRunId\" WHERE w.id=? AND r.\"executionId\"=?",id,execution);}
@@ -47,11 +49,77 @@ public final class Main implements AutoCloseable {
         }
         String binding=HostConfig.bindingError(profile,invocation);if(binding!=null)return context.fail("EXECUTOR_HOST_CONNECTION_MISMATCH",binding,false);
         Path cwd;
-        try{HostConfig.WorkspaceMember member=HostConfig.workspace(invocation);List<Path> additional=new ArrayList<>();if(member!=null){ObjectNode lease=authority.executionWorkspace(member.workspaceExecutionId(),invocation.path("executionId").asText());if(lease==null||!"IN_USE".equals(Json.text(lease,"state"))||!member.sourceWorkspaceId().equals(Json.text(lease,"sourceWorkspaceId"))||!member.mode().equals(Json.text(lease,"mode"))||!member.path().equals(Json.text(lease,"executionPath"))||!Objects.equals(member.baseHeadSha(),Json.text(lease,"baseHeadSha")))throw HostConfig.invalid("Execution workspace does not match its authoritative database lease");if(member.mode().equals("shared")){ObjectNode workspace=authority.workspace(member.sourceWorkspaceId());if(workspace!=null&&member.sourceWorkspaceId().equals(Json.text(workspace.path("snapshot"),"workspaceId"))&&Objects.equals(Json.text(workspace,"path"),Json.text(workspace.path("snapshot"),"path"))&&Objects.equals(Json.text(lease,"sourcePath"),Json.text(workspace,"path")))additional.add(HostConfig.directory(Json.text(workspace,"path")));}}
+        HostConfig.WorkspaceMember member;
+        try{member=HostConfig.workspace(invocation);List<Path> additional=new ArrayList<>();if(member!=null){ObjectNode lease=authority.executionWorkspace(member.workspaceExecutionId(),invocation.path("executionId").asText());if(lease==null||!"IN_USE".equals(Json.text(lease,"state"))||!member.sourceWorkspaceId().equals(Json.text(lease,"sourceWorkspaceId"))||!member.mode().equals(Json.text(lease,"mode"))||!member.path().equals(Json.text(lease,"executionPath"))||!Objects.equals(member.baseHeadSha(),Json.text(lease,"baseHeadSha")))throw HostConfig.invalid("Execution workspace does not match its authoritative database lease");if(member.mode().equals("shared")){ObjectNode workspace=authority.workspace(member.sourceWorkspaceId());if(workspace!=null&&member.sourceWorkspaceId().equals(Json.text(workspace.path("snapshot"),"workspaceId"))&&Objects.equals(Json.text(workspace,"path"),Json.text(workspace.path("snapshot"),"path"))&&Objects.equals(Json.text(lease,"sourcePath"),Json.text(workspace,"path")))additional.add(HostConfig.directory(Json.text(workspace,"path")));}}
             cwd=HostConfig.executionCwd(profile,invocation,config.allowedRoot(),additional);
+            if(member!=null&&!cwd.toString().equals(member.path()))throw HostConfig.invalid("Execution path identity changed");
         }catch(RuntimeException e){return context.fail("EXECUTOR_HOST_WORKSPACE_PATH_INVALID","Execution workspace authority or local path validation failed",false);}
-        HostConfig.Profile selected=profile;String stateKey=fixed==null?"run-"+Json.sha256(invocation.path("invocationId").asText()):profile.agent();String startedAt=Protocol.jsInstant(Instant.now());
-        try{Supervisor.Outcome outcome=Supervisor.supervise(config.launcher(),profile,config.resolvedEnvironment(profile),invocation,Json.text(invocation,"requestedModelId"),context.signal,Json.text(invocation,"deadlineAt"),cwd,pid->{try{String processStart=ProcessHandle.of(pid).flatMap(p->p.info().startInstant()).map(Protocol::jsInstant).orElse(startedAt);RunState.write(config.stateDir(),stateKey,new RunState.State(invocation.path("invocationId").asText(),pid,processStart,Protocol.jsInstant(Instant.now().plusMillis(selected.wallTimeMs()))));}catch(IOException e){throw new IllegalStateException("Cannot persist process supervision state",e);}});NativeOutput.Result result=NativeOutput.adapt(outcome,profile);if(result.success())return context.success(result.output());return context.fail(result.code(),result.message(),result.retryable());}
+        HostConfig.Profile selected = profile;
+        if (member != null) {
+            Db db = authority.sessionDatabase();
+            if (db == null) return context.fail("EXECUTOR_HOST_DATABASE_ERROR","Workspace requires dispatch authority",false);
+            boolean codex = fixed == null && CodexAppServer.matches(profile);
+            try {
+                return db.transaction(lock -> {
+                    // A queued request can outlive its attempt. Recheck under the same path lock
+                    // used by durable claim, release and transfer, and keep it through group drain.
+                    if (!lockWorkspace(lock, member, invocation) || context.signal.isCancelled())
+                        return context.fail("EXECUTOR_HOST_WORKSPACE_INACTIVE","Workspace attempt is no longer active",false);
+                    return launch(context, selected, cwd, fixed==null,
+                            codex ? CodexSession.open(db,lock,invocation) : null,
+                            () -> CodexSession.cancelled(db,invocation),
+                            codex ? CodexAccount.forDispatch(db,invocation.path("connection")) : null);
+                });
+            } catch (IllegalStateException e) {
+                if (!codex) throw e;
+                return context.fail("EXECUTOR_HOST_CODEX_ACCOUNT","Refresh the selected Codex account before running",false);
+            } catch (CodexSession.Refused e) {
+                return context.fail("EXECUTOR_HOST_CODEX_SESSION", e.getMessage(), false);
+            } catch (Db.Failure e) {
+                return context.fail("EXECUTOR_HOST_DATABASE_ERROR","Workspace dispatch authority unavailable",false);
+            }
+        }
+        return launch(context,selected,cwd,fixed==null,null,null,null);
+    }
+
+    static boolean lockWorkspace(Db lock, HostConfig.WorkspaceMember member, JsonNode invocation) {
+        lock.execute("SET LOCAL lock_timeout = '2s'");
+        lock.execute("SELECT pg_advisory_xact_lock(hashtextextended(?::text,2))",member.path());
+        return lock.exists("""
+            SELECT 1 FROM step_attempts a JOIN dispatch_outbox o ON o."stepAttemptId"=a.id
+            JOIN executions e ON e.id=a."executionId"
+            JOIN coordination_runs r ON r."executionId"=e.id
+            JOIN workspace_executions w ON w."ownerRunId"=r.id
+            WHERE e.id=? AND e.status='RUNNING' AND a."invocationId"=? AND o.invocation=?::jsonb
+              AND a.status IN ('CREATED','DISPATCHED','RUNNING') AND r."loopDeadlineAt">clock_timestamp()
+              AND (a."deadlineAt" IS NULL OR a."deadlineAt">clock_timestamp())
+              AND w.id=? AND w."executionPath"=? AND w.state='IN_USE'
+            """, invocation.get("executionId"),invocation.get("invocationId"),invocation,
+                member.workspaceExecutionId(),member.path());
+    }
+
+    private Object launch(Worker.Context context, HostConfig.Profile profile, Path cwd, boolean dynamic,
+                          CodexSession session, java.util.function.BooleanSupplier cancelled, CodexAccount account) throws InterruptedException {
+        ObjectNode invocation = context.invocation;
+        String invocationId = Json.text(invocation,"invocationId");
+        String stateKey = dynamic ? "run-" + Json.sha256(invocationId) : profile.agent();
+        String startedAt = Protocol.jsInstant(Instant.now());
+        try {
+            Map<String,String> env = account == null ? config.resolvedEnvironment(profile) : account.environment(config.environment(),false);
+            Supervisor.Outcome outcome = Supervisor.supervise(config.launcher(),profile,env,
+                    invocation, Json.text(invocation,"requestedModelId"),context.signal,Json.text(invocation,"deadlineAt"),cwd,
+                    pid -> {
+                        try {
+                            String processStart = ProcessHandle.of(pid).flatMap(p -> p.info().startInstant())
+                                    .map(Protocol::jsInstant).orElse(startedAt);
+                            RunState.write(config.stateDir(),stateKey,new RunState.State(invocationId,pid,processStart,
+                                    Protocol.jsInstant(Instant.now().plusMillis(profile.wallTimeMs()))));
+                        } catch (IOException e) { throw new IllegalStateException("Cannot persist process supervision state",e); }
+                    }, Supervisor.ESCALATION_GRACE_MS, session, cancelled, account);
+            NativeOutput.Result result = NativeOutput.adapt(outcome,profile);
+            if (result.success()) return context.success(result.output(),outcome.usage(),null,null);
+            return context.fail(result.code(),result.message(),result.retryable());
+        }
         finally{RunState.clear(config.stateDir(),stateKey);}
     }
     @Override public void close(){for(Started item:started)item.worker.stop().join();started.clear();}

@@ -1,0 +1,3 @@
+[
+  "\n      ALTER TABLE \"coordination_runs\"\n        DROP COLUMN IF EXISTS \"codexSessions\"\n    "
+]

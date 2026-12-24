@@ -124,7 +124,7 @@ try {
   await original.initialize();
   assert.equal(
     (await original.runMigrations()).length,
-    27,
+    30,
     "original TypeORM applies all migrations",
   );
   const before = (
@@ -142,7 +142,7 @@ try {
     before,
     "Java preserves original TypeORM ledger exactly",
   );
-  javaMigration("migrate", candidate, 27);
+  javaMigration("migrate", candidate, 30);
   javaMigration("migrate", candidate, 0);
   assert.deepEqual(
     (
@@ -153,20 +153,37 @@ try {
     before,
     "empty-schema migration identities match",
   );
+  const migrated = await snapshot(candidate);
   assert.deepEqual(
-    await snapshot(candidate),
+    migrated,
     await snapshot(reference),
     "all physical columns, constraints, and indexes match original TypeORM",
   );
-  javaMigration("revert", candidate, 27);
-  for (let count = 0; count < 27; count++) await original.undoLastMigration();
+  assert.ok(
+    migrated.constraints.some(
+      (row) =>
+        row.table_name === "harness_tool_calls" &&
+        row.definition === 'UNIQUE ("stepAttemptId", "callId")',
+    ),
+    "each harness call ID can be claimed only once per attempt",
+  );
+  assert.ok(
+    migrated.indexes.some(
+      (row) =>
+        row.tablename === "harness_tool_calls" &&
+        /\("updatedAt"\) WHERE .*status.*'CLAIMED'/.test(row.indexdef),
+    ),
+    "stale claim recovery can scan claimed calls by age",
+  );
+  javaMigration("revert", candidate, 30);
+  for (let count = 0; count < 30; count++) await original.undoLastMigration();
   assert.deepEqual(
     await snapshot(candidate),
     await snapshot(reference),
-    "all 27 down migrations match",
+    "all 30 down migrations match",
   );
   console.log(
-    "Database compatibility PASS: original TypeORM ledger preserved; 27 up/down migrations; exact columns/constraints/indexes",
+    "Database compatibility PASS: original TypeORM ledger preserved; 30 up/down migrations; exact columns/constraints/indexes",
   );
 } finally {
   if (original?.isInitialized) await original.destroy();

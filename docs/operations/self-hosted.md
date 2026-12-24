@@ -3,9 +3,10 @@ title: "Single-owner self-hosted deployment"
 status: current
 audience:
   - operator
-last_verified: 2026-10-15
+last_verified: 2026-12-24
 sources:
   - docker-compose.self-hosted.yml
+  - scripts/self-hosted/recovery.test.mjs
   - docker-compose.yml
   - docs/operations/configuration.md
 ---
@@ -123,7 +124,7 @@ operator fills values from their own secret store. No installer framework.
   (custom format) is restored into an isolated verification database
   (`tenvyr_backup_verify`, bounded and dropped before/after); ALL manifest
   anchors (migration ledger fingerprint, table inventory/count
-  fingerprint over the complete authoritative 33-table set, plan revision
+  fingerprint over the complete authoritative 37-table set, plan revision
   hash-ledger fingerprint, execution provenance anchor, terminal
   Capsule/export anchor) are computed FROM THE RESTORED DUMP — never from
   the live database — and proven structurally valid. Only then is the
@@ -243,14 +244,14 @@ package publication. The External Production Exposure Gate stays OPEN.
 
 ## Recovery E2E isolation (must never touch a real deployment)
 
-`pnpm self-hosted:recovery-test` runs against a PHYSICALLY SEPARATE
-disposable stack — never the production names, and each run is
-UNIQUE-PER-RUN (two simultaneous invocations can never tear down or
-mutate each other's stack/state):
+`pnpm self-hosted:recovery-test` starts a disposable stack. Each run
+builds the gateway and orchestrator with a temporary `v0.0.<timestamp>`
+tag, refuses to overwrite an existing tag and removes its own tags at
+teardown. The suite keeps local release tags intact.
 
 - unique per-run project `tenvyr-recovery-e2e-<run-id>` (compose `-p`),
   unique container names, unique project-scoped PostgreSQL volume,
-  unique host ports (postgres 5544, orchestrator 3101, gateway 3100),
+  fixed test ports (postgres 5544, orchestrator 3101, gateway 3100),
   and its OWN maintenance directory `backups/recovery-e2e-<run-id>/`
   containing its lock, recovery journal, tombstones, dumps, manifests,
   checksums, and disposable deploy env (the base

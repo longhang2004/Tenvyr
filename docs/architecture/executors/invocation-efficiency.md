@@ -4,8 +4,9 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-09-10
+last_verified: 2026-12-22
 sources:
+  - backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexSession.java
   - services/orchestrator/src/domain/context-bundle.ts
   - services/orchestrator/src/executors/context-projection-cache.ts
   - services/orchestrator/src/services/execution.service.ts
@@ -86,14 +87,16 @@ context metrics, session mode, usage, timing.
 The Capsule and the Workbench projection reconstruct it from the frozen
 attempt rows; nothing depends on the projection cache.
 
-## Session strategy vocabulary (model only)
+## Session strategy
 
-`fresh | reused | resumed | unknown`. Current truthful behavior: every
-runtime invocation is a NEW single-shot non-interactive process (codex
-`exec --ephemeral`, claude `-p`, opencode `run`); no session flags exist.
-Claims that create a dispatchable outbox record `fresh`; pre-dispatch
-terminal/WAITING attempts record `unknown`. Full runtime session reuse is
-NOT implemented — this vocabulary establishes the measurable baseline.
+Claims with a dispatchable outbox record start as `fresh`. Pre-dispatch
+terminal or waiting attempts use `unknown`. With [Codex session consent](./native-integrations.md)
+the Java host records `resumed` when it submits a new turn on a verified
+existing thread. Each invocation still gets its own local process.
+`reused` remains reserved. A resume alone makes no claim about cache hits.
+The first turn starts at zero. Later successful attempts report differences
+between consecutive cumulative snapshots, excluding missing fields.
+A missing baseline or a counter decrease leaves usage unknown for that turn.
 
 ## Context Projection Reuse (Deliverable F — the ONE optimization)
 
@@ -144,7 +147,7 @@ each evidence record (agent, executor kind, config hash, connection
 revision, requested model) is the immutable per-execution harness boundary.
 A larger profile (contextProjectionPolicy, stableInstructionsRevision,
 nativeSkillRefs, sessionStrategy, outputCompactionPolicy) is a future design
-only; native runtime integration (Codex AGENTS.md/skills/hooks/sessions,
+only; native runtime integration (Codex AGENTS.md/skills/hooks,
 Claude Code CLAUDE.md/skills/hooks, OpenCode rules/skills/agents) is a later
 mapping exercise and is NOT reimplemented here.
 

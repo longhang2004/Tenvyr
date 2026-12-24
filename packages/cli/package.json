@@ -1,0 +1,25 @@
+{
+  "name": "@tenvyr/cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Interactive Tenvyr terminal client: locate the checkout, start or attach to one stack, propose a team, submit once and follow the run",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "tenvyr": "./bin/tenvyr.mjs"
+  },
+  "exports": {
+    ".": "./src/main.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  }
+}

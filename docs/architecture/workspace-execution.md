@@ -117,3 +117,21 @@ base (`branch @ HEAD`); the run detail shows the Execution Workspace
 Not a sandbox (trusted-code-only); no snapshot isolation of the source
 tree in shared mode; no remote cloning; no automatic merge/push; no
 per-invocation full-repo hashing.
+
+## Bounded diff evidence (Phase 2)
+
+`GET /api/workbench/executions/:id/diff` locks the lease for reading. An
+`IN_USE` or `PRESERVED` lease must match the source workspace and canonical
+path. An isolated worktree also needs a matching Git registration, root
+and common Git directory. A transferred or released source gets
+`known: false`. Shared mode reports the entire registered checkout,
+including changes that predate the run.
+
+The server reads NUL-delimited Git porcelain status and HEAD numstat
+with external diffs and text conversion disabled. The two status columns
+distinguish staged and unstaged changes. Untracked paths have no HEAD
+counts. Binary numstat entries are flagged. Counts may be unknown.
+The projection strips terminal controls and omits patch content. It
+lists at most 128 paths and caps each Git capture at 16 KiB. Check
+`filesTruncated` and `truncated` before interpreting a partial result.
+An active worker can change files between the status and count reads.

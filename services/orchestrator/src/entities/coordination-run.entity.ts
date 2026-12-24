@@ -48,6 +48,9 @@ export class CoordinationRunEntity {
   @Column({ type: "jsonb", nullable: true })
   acceptanceEvidence: AcceptanceEvidenceV1 | null;
 
+  @Column({ type: "jsonb", nullable: true, select: false })
+  codexSessions?: Record<string, unknown> | null;
+
   @Column({ type: "varchar", length: 50, default: "PLANNING" })
   phase: CoordinationPhase;
 

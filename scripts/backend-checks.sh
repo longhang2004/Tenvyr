@@ -19,9 +19,12 @@ run_check platform io.tenvyr.platform.FoundationCheck
 run_check control-plane io.tenvyr.control.ControlCheck
 run_check control-plane io.tenvyr.control.engine.EngineCheck
 run_check control-plane io.tenvyr.control.runtime.RuntimeCheck
+run_check control-plane io.tenvyr.control.runtime.ContinuationCheck
+run_check control-plane io.tenvyr.control.runtime.CodexAccountCheck
 run_check gateway io.tenvyr.gateway.GatewayPureCheck
 run_check agents io.tenvyr.agents.AgentCheck
 run_check worker io.tenvyr.worker.WorkerCheck
+run_check worker io.tenvyr.worker.HarnessCheck
 run_check executor-host io.tenvyr.executorhost.ExecutorHostCheck
 run_check operations io.tenvyr.operations.OperationsCheck
 if [ "$TENVYR_CHECK_MODE" = --integration ]; then
@@ -33,7 +36,10 @@ if [ "$TENVYR_CHECK_MODE" = --integration ]; then
   run_check control-plane io.tenvyr.control.ControlKafkaIntegrationCheck
   run_check control-plane io.tenvyr.control.RuntimeIntegrationCheck
   UNCONFIGURED_PARENT_SECRET=must-not-inherit run_check control-plane io.tenvyr.control.NativeRuntimeIntegrationCheck
+  run_check control-plane io.tenvyr.control.CodexAccountsIntegrationCheck
   run_check control-plane io.tenvyr.control.WorkerSdkIntegrationCheck
+  run_check control-plane io.tenvyr.control.HarnessIntegrationCheck
+  run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck
   run_check gateway io.tenvyr.gateway.GatewayCheck
   node scripts/backend-socketio-check.mjs
   run_check agents io.tenvyr.agents.AgentIntegrationCheck

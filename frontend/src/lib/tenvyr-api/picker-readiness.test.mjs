@@ -1,6 +1,6 @@
 import { test, describe } from "node:test";
 import assert from "node:assert/strict";
-import { pickerReadiness, parseActiveAuthFlows } from "./guards.ts";
+import { pickerReadiness, parseActiveAuthFlows, parseCodexLogin } from "./guards.ts";
 import { TenvyrApiClient } from "./client.ts";
 
 /**
@@ -162,4 +162,30 @@ describe("TenvyrApiClient.getActiveAuthFlows — resume endpoint path", () => {
       globalThis.fetch = originalFetch;
     }
   });
+});
+
+test("device login pins the verification URL, account and expiration", () => {
+  const flow = {
+    connectionId: "conn:codex-work", flowId: "id", userCode: "ABCD-1234",
+    verificationUrl: "https://auth.openai.com/codex/device",
+    expiresAt: new Date(Date.now() + 60000).toISOString(),
+  };
+  assert.deepEqual(parseCodexLogin(flow, "work"), flow);
+  assert.throws(() => parseCodexLogin(flow, "personal"));
+  for (const invalid of [
+    { verificationUrl: flow.verificationUrl + "?redirect=elsewhere" },
+    { userCode: "a".repeat(100) }, { expiresAt: new Date(0).toISOString() },
+  ]) assert.throws(() => parseCodexLogin({ ...flow, ...invalid }, "work"));
+});
+
+test("managed account state overrides old availability", () => {
+  const check = state => pickerReadiness({
+    status: "AVAILABLE", revoked: false, reasonCode: null, codexAccount: { state },
+  });
+  for (const state of ["ACCOUNT_CHANGED", "REVOKED", "LOGIN_PENDING", "STALE"]) {
+    assert.equal(check(state).selectable, false);
+  }
+  assert.equal(check("READY").reason, null);
+  assert.match(check("RATE_LIMITED").reason, /pause/);
+  assert.match(check("QUOTA_UNKNOWN").reason, /quota/);
 });

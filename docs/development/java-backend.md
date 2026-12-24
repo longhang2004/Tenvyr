@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-10-16
+last_verified: 2026-12-23
 sources:
   - backend/pom.xml
   - backend/Dockerfile
@@ -14,6 +14,7 @@ sources:
   - backend/platform/src/main/java/io/tenvyr/platform/Db.java
   - scripts/backend-build.sh
   - scripts/backend-checks.sh
+  - docker-compose.yml
   - scripts/java-backend.sh
   - .github/workflows/release-ci.yml
 ---
@@ -94,11 +95,13 @@ ctest --test-dir sdks/cpp-worker/build --output-on-failure
 Run against disposable PostgreSQL and Kafka. Database names must contain
 `test`, `scratch`, or `disposable`; schema fixtures clean up their own state.
 The operations suite separately creates its own isolated Docker deployment and
-refuses to target production resources.
+refuses to target production resources. The example below uses the host
+listener of this repository's Compose broker. For a standalone broker,
+set `TEST_KAFKA_BROKERS` to the listener it advertises to the test host.
 
 ```sh
 TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/tenvyr_backend_test \
-TEST_KAFKA_BROKERS=127.0.0.1:9092 \
+TEST_KAFKA_BROKERS=127.0.0.1:29092 \
 TENVYR_PYTHON_EXECUTABLE=/tmp/tenvyr-sdk-venv/bin/python \
   sh scripts/backend-checks.sh --integration
 ```

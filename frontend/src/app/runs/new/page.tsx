@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -15,9 +15,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import { tenvyrApi } from "../../../lib/tenvyr-api/client.ts";
+import { TenvyrApiError } from "../../../lib/tenvyr-api/errors.ts";
 import {
   parseProviderDiscovery,
-  parseWorkbenchCommandResult,
+  automaticTeam,
+  parseLaunchedExecution,
   pickerReadiness,
 } from "../../../lib/tenvyr-api/guards.ts";
 import type {
@@ -33,14 +35,17 @@ import { LoadingSpinner } from "../../../components/shared/LoadingSpinner.tsx";
 import { DirectoryInput } from "../../../components/shared/DirectoryInput.tsx";
 import { RuntimeTargetPicker } from "../../../components/shared/RuntimeTargetPicker.tsx";
 
-function NewTeamRunContent() {
-  const router = useRouter();
+function RunSetup() {
   const searchParams = useSearchParams();
   const initialWorkspaceId = searchParams.get("workspaceId") || "";
-  /** PP1 Slice C: when set, this launch is a CONTINUATION of a terminal
-   *  source run (bounded HandoffBundle as initial context; source runtime
-   *  identity never rewritten). */
   const continueFrom = searchParams.get("continueFrom") || "";
+  return <NewTeamRunContent key={searchParams.toString()} initialWorkspaceId={initialWorkspaceId} continueFrom={continueFrom} />;
+}
+
+function NewTeamRunContent({ initialWorkspaceId, continueFrom }: { initialWorkspaceId: string; continueFrom: string }) {
+  const router = useRouter();
+  const [compact, setCompact] = useState(!continueFrom);
+  const pending = useRef<{ intent: string; key: string } | null>(null);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -54,7 +59,7 @@ function NewTeamRunContent() {
    *  tree). */
   const [executionIsolation, setExecutionIsolation] = useState<
     "shared" | "git-worktree"
-  >("shared");
+  >("git-worktree");
   const [connections, setConnections] = useState<WorkbenchConnectionCardV1[]>(
     [],
   );
@@ -119,7 +124,6 @@ function NewTeamRunContent() {
 
   const applyTemplate = useCallback((template: TeamTemplateV1) => {
     setSelectedTemplateId(template.templateId);
-    setGoal((current) => (current.trim() ? current : template.goalFraming));
     setMaxIterations(template.defaultBounds.maxIterations);
     setMaxWorkersPerIteration(template.defaultBounds.maxWorkersPerIteration);
     setMaxTotalWorkers(template.defaultBounds.maxTotalWorkers);
@@ -150,7 +154,7 @@ function NewTeamRunContent() {
       if (wsRes.status === "fulfilled") {
         const list = wsRes.value?.workspaces ?? [];
         setWorkspaces(list);
-        if (!selectedWorkspaceId && list.length > 0) {
+        if (!initialWorkspaceId && list.length > 0) {
           setSelectedWorkspaceId(list[0].workspaceId);
         }
       }
@@ -163,7 +167,7 @@ function NewTeamRunContent() {
     } finally {
       setLoading(false);
     }
-  }, [applyTemplate, selectedWorkspaceId]);
+  }, [applyTemplate, initialWorkspaceId]);
 
   useEffect(() => {
     loadCatalogs();
@@ -173,15 +177,45 @@ function NewTeamRunContent() {
     const found = templates.find((t) => t.templateId === templateId);
     if (found) {
       applyTemplate(found);
+      if (!continueFrom && !goal.trim()) setGoal(found.goalFraming);
     } else {
       setSelectedTemplateId(templateId);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const coordinatorIds = [plannerSelection, verifierSelection]
+    .filter((role) => role.kind === "connection")
+    .map((role) => role.name);
+  const workerIds = new Set(workerTargets.map((target) => target.connectionId));
+  const roleIsolation = new Set(coordinatorIds).size !== coordinatorIds.length ||
+    coordinatorIds.some((id) => workerIds.has(id)) ||
+    connections.some((card) => card.codexAccount &&
+      (workerIds.has(card.connectionId) || coordinatorIds.includes(card.connectionId)));
+  const canResumeCodex = !compact && !continueFrom && hasWorkspaceSelection && connections.some(
+    (card) => card.codexTransport === "app-server" && !card.revoked && (
+      [plannerSelection, verifierSelection].some(
+        (role) => role.kind === "connection" && role.name === card.connectionId,
+      ) || workerTargets.some((target) => target.connectionId === card.connectionId)
+    ),
+  );
+
+  const bounds = templates.find((template) => template.templateId === "software-engineering")?.defaultBounds;
+  const proposal = automaticTeam(connections, bounds);
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!goal.trim()) {
-      setErrorMsg("Goal is required");
+    if (submitting) return;
+    if (goal.trim() === "/new") {
+      setGoal("");
+      setErrorMsg(null);
+      router.push("/runs/new");
+      return;
+    }
+    if ((!continueFrom || goal) && (!goal.trim() || goal.trim().length > 4096)) {
+      setErrorMsg("Enter a goal of 1 to 4,096 characters.");
+      return;
+    }
+    if (compact && (!proposal || !workspaces.some((workspace) => workspace.workspaceId === selectedWorkspaceId))) {
+      setErrorMsg("Choose an available workspace and team.");
       return;
     }
 
@@ -200,9 +234,9 @@ function NewTeamRunContent() {
         kind: "agent" as const,
         name,
       })),
-      ...workerTargets.map((target) => ({
+      ...Array.from(workerIds, (name) => ({
         kind: "connection" as const,
-        name: target.connectionId,
+        name,
       })),
     ];
 
@@ -221,14 +255,15 @@ function NewTeamRunContent() {
     }
 
     const payload: StartTeamRunRequest = {
-      idempotencyKey: crypto.randomUUID(),
-      name: runName.trim() || "team-run",
+      idempotencyKey: "",
+      name: compact ? "team-run" : runName.trim() || "team-run",
       goal: goal.trim(),
-      config: {
+      config: compact && proposal ? proposal.config : {
         schemaVersion: 1,
         planner: plannerSelection,
         verifier: verifierSelection,
         allowedWorkers,
+        ...(roleIsolation ? { roleIsolation: true } : {}),
         // P2: freeze the exact Runtime Targets (connection + model).
         ...(plannerSelection.kind === "connection" && plannerTarget
           ? {
@@ -259,6 +294,15 @@ function NewTeamRunContent() {
       },
     };
 
+    if (canResumeCodex) {
+      const form = new FormData(e.currentTarget);
+      if (form.has("codexConsent")) {
+        payload.codexSession = {
+          consent: true,
+          retentionHours: Number(form.get("codexRetentionHours")),
+        };
+      }
+    }
     if (selectedWorkspaceId) {
       payload.workspace = { workspaceId: selectedWorkspaceId };
     } else if (customWorkspacePath.trim()) {
@@ -267,16 +311,16 @@ function NewTeamRunContent() {
     // PP1: the launch freezes the run's execution isolation mode (only for
     // runs with a workspace).
     if (hasWorkspaceSelection) {
-      payload.executionIsolation = executionIsolation;
+      payload.executionIsolation = compact ? "git-worktree" : executionIsolation;
     }
 
-    if (
+    if (!compact && !continueFrom && (
       testCommand ||
       buildCommand ||
       lintCommand ||
       typecheckCommand ||
       requiredArtifacts
-    ) {
+    )) {
       payload.acceptanceEvidence = {
         ...(testCommand.trim() ? { testCommand: testCommand.trim() } : {}),
         ...(buildCommand.trim() ? { buildCommand: buildCommand.trim() } : {}),
@@ -290,12 +334,31 @@ function NewTeamRunContent() {
       };
     }
 
+    const intent = JSON.stringify(continueFrom ? { continueFrom, config: payload.config, goal: payload.goal } : payload);
+    const retry = pending.current?.intent === intent;
     try {
+      if (!retry && compact && proposal) {
+        const managed = new Set([proposal.coordinator, ...proposal.workers]
+          .filter((card) => card.codexAccount).map((card) => card.connectionId));
+        await Promise.all(Array.from(managed, (id) => tenvyrApi.refreshCodexAccount(id)));
+        const { cards } = await tenvyrApi.getWorkbenchConnections();
+        const updated = automaticTeam(cards, bounds);
+        if (!updated || JSON.stringify(updated.config) !== JSON.stringify(proposal.config) ||
+            [proposal.coordinator, ...proposal.workers].some((card) => {
+              const fresh = cards.find((candidate) => candidate.connectionId === card.connectionId);
+              return !fresh || card.codexAccount?.alias !== fresh.codexAccount?.alias ||
+                card.runtimeKind !== fresh.runtimeKind || card.codexTransport !== fresh.codexTransport ||
+                card.codexAccount?.state !== fresh.codexAccount?.state || card.status !== fresh.status;
+            })) {
+          setConnections(cards);
+          throw new Error("Runtime availability changed. Review the updated team before starting.");
+        }
+      }
       // P2 closure round 2: BLOCK launch when a previously selected target
       // became unavailable — providers must still be AUTHENTICATED through
       // their exact connection at launch time. Never silently auto-selects
       // another provider/model; explains exactly what changed.
-      const frozenTargets = [
+      const frozenTargets = compact || retry ? [] : [
         ...(plannerTarget ? [plannerTarget] : []),
         ...(verifierTarget ? [verifierTarget] : []),
         ...workerTargets,
@@ -356,23 +419,20 @@ function NewTeamRunContent() {
         return;
       }
 
+      payload.idempotencyKey = pending.current?.intent === intent ? pending.current.key : crypto.randomUUID();
+      pending.current = { intent, key: payload.idempotencyKey };
       const res = continueFrom
         ? await tenvyrApi.continueWorkbenchExecution(continueFrom, {
             idempotencyKey: payload.idempotencyKey,
             config: payload.config,
+            ...(payload.goal ? { followUpGoal: payload.goal } : {}),
           })
         : await tenvyrApi.startTeamRun(payload);
-      const command = parseWorkbenchCommandResult<{ executionId: string; workspace?: string }>(res.data);
-      if (command.outcome === "executed" && command.result?.executionId) {
-        router.push(`/runs/${encodeURIComponent(command.result.executionId)}`);
-      } else if (command.outcome === "duplicate" && command.result?.executionId) {
-        router.push(`/runs/${encodeURIComponent(command.result.executionId)}`);
-      } else {
-        setErrorMsg(
-          command.error?.message || `Launch rejected: ${JSON.stringify(res)}`,
-        );
-      }
+      if (res.data?.outcome === "rejected") pending.current = null;
+      const destination = parseLaunchedExecution(res.data, payload.idempotencyKey, continueFrom);
+      router.push(`/runs/${encodeURIComponent(destination)}`);
     } catch (err: unknown) {
+      if (err instanceof TenvyrApiError && err.status >= 400 && err.status < 500) pending.current = null;
       const message = err instanceof Error ? err.message : String(err);
       setErrorMsg(message || "Failed to start team run");
     } finally {
@@ -411,13 +471,9 @@ function NewTeamRunContent() {
       {continueFrom && (
         <div className="notice notice-info" style={{ marginBottom: "1rem" }}>
           <div>
-            <strong>Continuation run</strong> — this launch continues
-            terminal run <code>{continueFrom.slice(0, 8)}…</code> with a NEW
-            runtime team. A bounded HandoffBundle (goal, verifier decision,
-            worker summaries, artifact refs, acceptance criteria) is supplied
-            as the initial context; the source run&apos;s runtime/model
-            identity is never rewritten, and a preserved execution workspace
-            transfers under exclusive ownership.
+            Source <Link href={`/runs/${encodeURIComponent(continueFrom)}`}>{continueFrom}</Link>.
+            The new run inherits the evidence and preserved workspace. Choose a team below
+            or <Link href="/runs/new">start independently with /new</Link>.
           </div>
         </div>
       )}
@@ -431,17 +487,22 @@ function NewTeamRunContent() {
       >
         <div>
           <h1 style={{ fontSize: "1.5rem", marginBottom: "0.25rem" }}>
-            Launch Supervised Team Run
+            {continueFrom ? "Continue with another team" : compact ? "New run" : "Launch Supervised Team Run"}
           </h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "0.85rem" }}>
-            Delegate a high-level goal to Planner, Workers, and Verifier under
-            strict Tenvyr supervision.
+            {compact ? "Describe the goal and review the proposed team." : "Choose the planner, workers and verifier."}
           </p>
         </div>
+        {!continueFrom && (
+          <button type="button" className="btn btn-secondary btn-sm" disabled={submitting}
+            onClick={() => { setCompact(!compact); setErrorMsg(null); }}>
+            {compact ? "Full New Run form" : "Automatic team"}
+          </button>
+        )}
       </div>
 
       {errorMsg && (
-        <div className="notice notice-error">
+        <div className="notice notice-error" role="alert">
           <XCircle size={16} />
           <div>{errorMsg}</div>
         </div>
@@ -461,25 +522,28 @@ function NewTeamRunContent() {
                 style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
               >
                 <Sparkles size={16} color="var(--accent-blue)" />
-                <h2 className="card-title">1. Objective & Goal</h2>
+                <h2 className="card-title">{continueFrom ? "Follow-up" : compact ? "Goal" : "1. Objective & Goal"}</h2>
               </div>
             </div>
 
             <div className="form-group">
-              <label className="form-label">
-                What do you want the team to accomplish?
+              <label className="form-label" htmlFor="run-goal">
+                {continueFrom ? "What should the new team do? Leave empty to reuse the original goal." :
+                  "What do you want the team to accomplish?"}
               </label>
               <textarea
+                id="run-goal"
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
-                required
-                rows={4}
+                maxLength={4096}
+                required={!continueFrom}
+                rows={compact ? 2 : 4}
                 className="form-textarea"
                 placeholder="Inspect the authentication module, fix the race condition, update tests, and verify the result."
               />
             </div>
 
-            <div className="form-group" style={{ marginBottom: 0 }}>
+            {!compact && !continueFrom && <div className="form-group" style={{ marginBottom: 0 }}>
               <label className="form-label">
                 Run Name (optional identifier)
               </label>
@@ -490,17 +554,17 @@ function NewTeamRunContent() {
                 className="form-input"
                 placeholder="auth-race-fix"
               />
-            </div>
+            </div>}
           </div>
 
           {/* Step 2: Workspace */}
-          <div className="card">
+          {!continueFrom && <div className="card">
             <div className="card-header">
               <div
                 style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
               >
                 <FolderGit2 size={16} color="var(--accent-blue)" />
-                <h2 className="card-title">2. Target Workspace</h2>
+                <h2 className="card-title">{compact ? "Workspace · Isolated Git worktree" : "2. Target Workspace"}</h2>
               </div>
               <Link href="/workspaces" style={{ fontSize: "0.75rem" }}>
                 + Add Workspace
@@ -508,8 +572,10 @@ function NewTeamRunContent() {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Select Workspace</label>
+              <label htmlFor="run-workspace" className="form-label">Select Workspace</label>
               <select
+                id="run-workspace"
+                required={compact}
                 value={selectedWorkspaceId}
                 onChange={(e) => {
                   setSelectedWorkspaceId(e.target.value);
@@ -518,7 +584,7 @@ function NewTeamRunContent() {
                 className="form-select"
               >
                 <option value="">
-                  — None / Run without registered workspace —
+                  {compact ? "Select a registered workspace" : "— None / Run without registered workspace —"}
                 </option>
                 {workspaces.map((ws) => (
                   <option key={ws.workspaceId} value={ws.workspaceId}>
@@ -529,7 +595,7 @@ function NewTeamRunContent() {
               </select>
             </div>
 
-            {!selectedWorkspaceId && (
+            {!compact && !selectedWorkspaceId && (
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label className="form-label">
                   Or direct absolute path to repository
@@ -542,7 +608,7 @@ function NewTeamRunContent() {
               </div>
             )}
 
-            {hasWorkspaceSelection && (
+            {!compact && hasWorkspaceSelection && (
               <>
                 <div className="form-group" style={{ marginBottom: "0.5rem" }}>
                   <label className="form-label">Execution isolation</label>
@@ -616,8 +682,37 @@ function NewTeamRunContent() {
                 ) : null}
               </>
             )}
-          </div>
+            {compact && selectedWorkspaceSnapshot?.dirty && (
+              <p role="status">Source has uncommitted changes. Clean the source first or explicitly choose shared mode in the full form.</p>
+            )}
+          </div>}
 
+          {compact ? (
+            <section className="card">
+              <h2 className="card-title">Proposed team</h2>
+              {proposal ? (
+                <div style={{ display: "grid", gap: "0.5rem", fontSize: "0.85rem", marginTop: "0.75rem" }}>
+                  <p>First eligible connections by ID · Runtime default models · Separate roles share account quota.</p>
+                  {[proposal.coordinator, ...proposal.workers].map((card, index) => (
+                    <p key={index}>
+                      <strong>{index === 0 ? "Planner and verifier" : "Worker"}</strong> · {card.connectionId}
+                      {card.codexAccount && ` · ${card.codexAccount.alias}`}
+                      {" · "}{card.codexTransport === "app-server" ? "Read-only" : "Write access unknown"}
+                      {" · "}{card.codexAccount?.primary ? `${card.codexAccount.primary.usedPercent}% quota used` : "Quota unknown"}
+                      {card.status === "DEGRADED" && " · Degraded"}
+                    </p>
+                  ))}
+                  <p>
+                    {proposal.config.maxIterations} iterations · {proposal.config.maxWorkersPerIteration} workers per iteration ·{" "}
+                    {proposal.config.maxTotalWorkers} total · {proposal.config.loopDeadlineMs / 60000} minutes
+                  </p>
+                  <p>No budget account selected. Provider charges may apply.</p>
+                </div>
+              ) : (
+                <p role="status">No automatic team available. <Link href="/runtimes">Check runtimes</Link> or use the full form.</p>
+              )}
+            </section>
+          ) : <>
           {/* Step 3: Team Configuration */}
           <div className="card">
             <div className="card-header">
@@ -654,13 +749,7 @@ function NewTeamRunContent() {
             </div>
 
             {/* Role Selectors */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "1rem",
-              }}
-            >
+            <div className="run-fields">
               {/* Planner Role */}
               <div
                 style={{
@@ -687,6 +776,7 @@ function NewTeamRunContent() {
                   }}
                 >
                   <select
+                    aria-label="Planner"
                     value={
                       plannerSelection.kind === "connection"
                         ? `conn:${plannerSelection.name}`
@@ -699,7 +789,6 @@ function NewTeamRunContent() {
                         setPlannerSelection({
                           kind: "connection",
                           name,
-                          agent: name,
                         });
                       } else {
                         setPlannerSelection({
@@ -769,6 +858,7 @@ function NewTeamRunContent() {
                   }}
                 >
                   <select
+                    aria-label="Verifier"
                     value={
                       verifierSelection.kind === "connection"
                         ? `conn:${verifierSelection.name}`
@@ -781,7 +871,6 @@ function NewTeamRunContent() {
                         setVerifierSelection({
                           kind: "connection",
                           name,
-                          agent: name,
                         });
                       } else {
                         setVerifierSelection({
@@ -860,7 +949,7 @@ function NewTeamRunContent() {
                         border: "1px solid var(--border-color)",
                       }}
                     >
-                      <div style={{ flex: 1 }}>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <RuntimeTargetPicker
                           connections={connections}
                           value={target}
@@ -1011,14 +1100,12 @@ function NewTeamRunContent() {
 
               {showAdvancedGuardrails && (
                 <div
+                  className="run-fields"
                   style={{
                     marginTop: "0.75rem",
                     padding: "0.75rem",
                     backgroundColor: "var(--bg-surface)",
                     borderRadius: "var(--radius-md)",
-                    display: "grid",
-                    gridTemplateColumns: "1fr 1fr",
-                    gap: "1rem",
                   }}
                 >
                   <div className="form-group" style={{ marginBottom: 0 }}>
@@ -1054,7 +1141,7 @@ function NewTeamRunContent() {
           </div>
 
           {/* Step 5: Acceptance Evidence */}
-          <div className="card">
+          {!continueFrom && <div className="card">
             <div className="card-header">
               <div
                 style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}
@@ -1077,13 +1164,7 @@ function NewTeamRunContent() {
               orchestrator).
             </p>
 
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "1rem",
-              }}
-            >
+            <div className="run-fields">
               <div className="form-group" style={{ marginBottom: 0 }}>
                 <label className="form-label">Test Command</label>
                 <input
@@ -1141,7 +1222,7 @@ function NewTeamRunContent() {
                 />
               </div>
             </div>
-          </div>
+          </div>}
 
           {/* Review: exact frozen targets */}
           <div className="card">
@@ -1224,6 +1305,42 @@ function NewTeamRunContent() {
             </div>
           </div>
 
+          {roleIsolation && (
+            <p className="notice notice-info">Roles sharing a connection use separate identities and conversations. They share the account quota.</p>
+          )}
+          {canResumeCodex && (
+            // Remount the unchecked control whenever its consent scope changes.
+            <fieldset
+              className="card"
+              key={JSON.stringify([
+                selectedWorkspaceId, customWorkspacePath, executionIsolation,
+                plannerSelection, plannerTarget, verifierSelection, verifierTarget,
+                workerTargets, workerAgents,
+              ])}
+            >
+              <legend>Codex App Server</legend>
+              <label>
+                <input type="checkbox" name="codexConsent" autoComplete="off" />{" "}
+                Allow Codex to save and resume read-only conversations for this run
+              </label>
+              <p id="codex-retention-help">
+                Each role can resume its own conversation only within this workspace
+                lease, with the same ChatGPT email and model. Expiry removes the
+                Tenvyr reference. Local Codex history may remain.
+              </p>
+              <label>
+                Keep the Tenvyr reference for{" "}
+                <select name="codexRetentionHours" defaultValue="8" aria-describedby="codex-retention-help">
+                  {Array.from({ length: 24 }, (_, i) => (
+                    <option key={i} value={i + 1}>{i + 1} {i === 0 ? "hour" : "hours"}</option>
+                  ))}
+                </select>
+              </label>
+            </fieldset>
+          )}
+
+          </>}
+
           {/* Launch Action */}
           <div
             style={{
@@ -1238,13 +1355,14 @@ function NewTeamRunContent() {
             </Link>
             <button
               type="submit"
-              disabled={submitting || !goal.trim()}
+              disabled={submitting || (!continueFrom && !goal.trim()) ||
+                (compact && (!proposal || !selectedWorkspaceId))}
               className="btn btn-primary"
               style={{ padding: "0.75rem 2rem", fontSize: "0.95rem" }}
             >
               <PlayCircle size={18} />
               <span>
-                {submitting ? "Starting Team Run…" : "Start Team Run"}
+                {submitting ? "Starting Team Run…" : continueFrom ? "Continue in a new run" : "Start Team Run"}
               </span>
             </button>
           </div>
@@ -1257,7 +1375,7 @@ function NewTeamRunContent() {
 export default function NewTeamRunPage() {
   return (
     <Suspense fallback={<LoadingSpinner text="Loading run setup…" />}>
-      <NewTeamRunContent />
+      <RunSetup />
     </Suspense>
   );
 }

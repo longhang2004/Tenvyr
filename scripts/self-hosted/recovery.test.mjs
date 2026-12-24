@@ -6,8 +6,8 @@
  * ISOLATION (by construction): the suite brings up its own stack under
  * the UNIQUE project `tenvyr-recovery-e2e` with unique container names
  * (tenvyr-recovery-e2e-*), a unique PostgreSQL volume, unique host
- * ports, and its own disposable deploy env at
- * backups/.recovery-e2e-deploy.env. The production `tenvyr-self-hosted`
+ * ports, per-run application image tags, and a disposable deploy env at
+ * backups/recovery-e2e-<id>/deploy.env. The production `tenvyr-self-hosted`
  * names are NEVER targeted — not by the tests and not by the teardown
  * (the teardown is gated by `disposableStackCreated` and only ever runs
  * `compose down -v` against the disposable project). An early
@@ -79,7 +79,9 @@ const COMPOSE = [
   "--env-file",
   E2E_DEPLOY_ENV,
 ];
-const TARGET = "v0.1.0";
+// Backup manifests require vMAJOR.MINOR.PATCH. Never retag a local release.
+const TARGET = `v0.0.${Date.now()}`;
+const APP_IMAGES = [`tenvyr-orchestrator:${TARGET}`, `tenvyr-gateway:${TARGET}`];
 const DISPOSABLE_SHA = "a".repeat(40);
 
 function operationCommand(cmd, args) {
@@ -267,20 +269,16 @@ HTTP_AGENT_ALLOW_INSECURE=true
 `;
     writeFileSync(E2E_DEPLOY_ENV, disposable);
 
-    // ---- 3. Build (only if missing) + start the disposable stack. ----
-    const needsBuild = ["tenvyr-orchestrator", "tenvyr-gateway"].some(
-      (image) => run("docker", ["image", "inspect", `${image}:${TARGET}`], { timeout: 30_000 }).status !== 0,
-    );
-    if (JAVA_BACKEND || needsBuild) {
-      runOk("docker", [...COMPOSE.slice(1), "build"], { timeout: 1_200_000 });
+    // ---- 3. Build + start the disposable stack. ----
+    for (const image of APP_IMAGES) {
+      assert.equal(runOk("docker", ["image", "ls", "--quiet", image]).stdout.trim(), "", `refusing to replace ${image}`);
     }
+    disposableStackCreated = true;
+    runOk("docker", [...COMPOSE.slice(1), "build"], { timeout: 1_200_000 });
     // Pull external service images with retries before starting
     for (let pullAttempt = 0; pullAttempt < 3; pullAttempt++) {
       if (run("docker", ["pull", "postgres:15-alpine"], { timeout: 300_000 }).status === 0) break;
     }
-    // From this point the disposable stack may exist — the teardown is
-    // allowed to tear it down (and ONLY it).
-    disposableStackCreated = true;
     runOk("docker", [...COMPOSE.slice(1), "up", "-d"], { timeout: 300_000 });
     assert.ok(
       waitForHealth(`http://127.0.0.1:${E2E_ORCHESTRATOR_PORT}/health`, '"ready":true'),
@@ -300,6 +298,7 @@ HTTP_AGENT_ALLOW_INSECURE=true
     //      directory was never created. ----
     if (disposableStackCreated) {
       run("docker", [...COMPOSE.slice(1), "down", "-v"], { timeout: 300_000 });
+      run("docker", ["image", "rm", ...APP_IMAGES], { timeout: 60_000 });
     }
     for (const file of createdBackups) {
       try {

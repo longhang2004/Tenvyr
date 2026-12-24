@@ -1,13 +1,14 @@
 #!/bin/sh
 set -eu
 TENVYR_SCRIPT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-if [ "$#" -lt 1 ]; then echo 'usage: java-backend.sh control-plane|gateway|agents|executor-host|operations [args]' >&2; exit 2; fi
+if [ "$#" -lt 1 ]; then echo 'usage: java-backend.sh control-plane|gateway|agents|harness|executor-host|operations [args]' >&2; exit 2; fi
 TENVYR_MODULE=$1
 shift
 case "$TENVYR_MODULE" in
   control-plane) TENVYR_MAIN=io.tenvyr.control.Main ;;
   gateway) TENVYR_MAIN=io.tenvyr.gateway.Gateway ;;
   agents) TENVYR_MAIN=io.tenvyr.agents.Main ;;
+  harness) TENVYR_MODULE=worker; TENVYR_MAIN=io.tenvyr.worker.Harness ;;
   executor-host) TENVYR_MAIN=io.tenvyr.executorhost.Main ;;
   operations) TENVYR_MAIN=io.tenvyr.operations.Main ;;
   *) echo 'unknown Java backend module' >&2; exit 2 ;;

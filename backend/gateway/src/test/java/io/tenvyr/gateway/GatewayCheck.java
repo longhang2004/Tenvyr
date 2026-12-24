@@ -23,7 +23,7 @@ public final class GatewayCheck {
             base="http://127.0.0.1:"+gateway.start("127.0.0.1",0);
             routes();polling();websocket();upgrade();heartbeat();duplicatePolling();
         } finally {orchestrator.stop(0);}
-        System.out.println("Gateway checks passed: 50 retained routes, filesystem, origins, Engine.IO polling/WebSocket/upgrade/heartbeat.");
+        System.out.println("Gateway checks passed: "+GatewayRoutes.ROUTES.size()+" retained routes, filesystem, origins, Engine.IO polling/WebSocket/upgrade/heartbeat.");
     }
     private static void origins() {
         LocalOrigin defaults=new LocalOrigin(null);check(!defaults.enabled(),"HTTP CORS defaults off");
@@ -42,7 +42,9 @@ public final class GatewayCheck {
         try(var paths=Files.walk(dir)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.delete(p);}
     }
     private static void routes()throws Exception {
-        check(GatewayRoutes.ROUTES.size()==46,"all forwarded routes");
+        check(GatewayRoutes.ROUTES.size()==51,"all forwarded routes");
+        check(GatewayRoutes.ROUTES.stream().anyMatch(route->route.method().equals("GET")&&route.pattern().equals("/api/workbench/executions/:executionId/diff")&&!route.body()),"read-only worktree evidence");
+        check(GatewayRoutes.ROUTES.stream().anyMatch(route->route.method().equals("POST")&&route.pattern().equals("/api/workbench/commands/executions/:executionId/continue")&&route.body()),"continuation forwards the request body");
         for(GatewayRoutes.Route route:GatewayRoutes.ROUTES) {
             String path=route.pattern().replaceAll(":[A-Za-z]+","sample%20id");
             HttpResponse<String> response=request(route.method(),path+(route.queries().isEmpty()?"":"?"+route.queries().get(0)+"=one%20two&secret=never"),"{\"hello\":1}");
@@ -87,7 +89,12 @@ public final class GatewayCheck {
     private static final class Frames implements WebSocket.Listener {
         final BlockingQueue<String> frames=new LinkedBlockingQueue<>();final StringBuilder partial=new StringBuilder();
         @Override public void onOpen(WebSocket socket){socket.request(1);}
-        @Override public CompletionStage<?> onText(WebSocket socket,CharSequence data,boolean last){partial.append(data);if(last){frames.add(partial.toString());partial.setLength(0);}socket.request(1);return null;}
+        @Override public CompletionStage<?> onText(WebSocket socket,CharSequence data,boolean last){partial.append(data);if(last){
+            // Engine.IO pings can interleave with an execution update on a busy host.
+            if(partial.toString().equals("2"))socket.sendText("3",true);
+            else frames.add(partial.toString());
+            partial.setLength(0);
+        }socket.request(1);return null;}
         String next()throws InterruptedException {String packet=frames.poll(3,TimeUnit.SECONDS);if(packet==null)throw new AssertionError("Expected WebSocket frame");return packet;}
     }
 }

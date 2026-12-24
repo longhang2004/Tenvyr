@@ -45,6 +45,7 @@ export type ConnectionStatusReasonCode =
   (typeof CONNECTION_STATUS_REASON_CODES)[number];
 
 export type RuntimeOnboardingStatusV1 = {
+  codexAppServerVersion?: string;
   runtimeKind: RuntimeKind;
   detected: boolean;
   executable: string | null;
@@ -63,7 +64,22 @@ export type ConnectionCapability = {
   source: string;
 };
 
+export type CodexQuotaWindow = {
+  usedPercent: number;
+  windowDurationMins?: number;
+  resetsAt?: number;
+};
+
 export type WorkbenchConnectionCardV1 = {
+  codexAccount?: {
+    alias: string;
+    state: "LOGIN_REQUIRED" | "LOGIN_PENDING" | "READY" | "STALE" | "REVOKED" | "RATE_LIMITED" | "ACCOUNT_CHANGED" | "QUOTA_UNKNOWN";
+    planType?: string;
+    checkedAt?: string;
+    primary?: CodexQuotaWindow;
+    secondary?: CodexQuotaWindow;
+  };
+  codexTransport?: "app-server";
   connectionId: string;
   name: string;
   runtimeKind: string;
@@ -138,6 +154,7 @@ export type WorkbenchWorkspaceV1 = {
 };
 
 export type TeamBoundsV1 = {
+  delegationDepthMax: number;
   maxIterations: number;
   maxWorkersPerIteration: number;
   maxTotalWorkers: number;
@@ -177,6 +194,7 @@ export type CoordinationConfigV1 = {
   schemaVersion: 1;
   planner: CoordinatorSelectionV1;
   verifier: CoordinatorSelectionV1;
+  roleIsolation?: boolean;
   allowedWorkers: CoordinatorSelectionV1[];
   /** P2: frozen Planner Runtime Target (connection-kind planners). */
   plannerTarget?: RuntimeTargetV1;
@@ -359,6 +377,7 @@ export type AcceptanceEvidenceV1 = {
 };
 
 export type StartTeamRunRequest = {
+  codexSession?: { consent: true; retentionHours: number };
   idempotencyKey: string;
   name?: string;
   goal: string;
@@ -469,6 +488,7 @@ export type ProjectedIterationV1 = {
 };
 
 export type CoordinationRunViewV1 = {
+  config?: CoordinationConfigV1;
   runId: string;
   phase:
     | "PLANNING"
@@ -506,6 +526,7 @@ export type CoordinationRunViewV1 = {
 };
 
 export type AttemptSummaryV1 = {
+  attemptId?: string;
   stepId: string;
   attemptNumber: number;
   status: string;
@@ -513,6 +534,7 @@ export type AttemptSummaryV1 = {
   error: string | null;
   /** P2: frozen requested model for this attempt (absent = Runtime
    *  default). Exact execution provenance. */
+  codexAccountAlias?: string;
   requestedModelId?: string;
   /** P2: bounded observed model ONLY when the runtime/worker itself
    *  reported it inside the attempt result — never fabricated. */
@@ -564,7 +586,37 @@ export type ArtifactRefV1 = {
   descriptorHash: string;
 };
 
+export type ExecutionEventCursor = { receivedAt: string; id: string };
+
+// Only retain event metadata. The agent payload can contain raw provider output.
+export type ExecutionEventSummary = ExecutionEventCursor & {
+  stepAttemptId: string;
+  sequence: number;
+  type: string;
+};
+
+export type ExecutionDiffV1 = {
+  known: boolean;
+  files: {
+    path: string;
+    status: string;
+    additions: number | null;
+    deletions: number | null;
+    binary: boolean;
+  }[];
+  filesTruncated: boolean;
+  truncated: boolean;
+};
+
 export type WorkbenchExecutionProjectionV1 = {
+  sourceExecutionId?: string;
+  quotaPaused?: string[];
+  codexSessions?: {
+    role: string;
+    state: string;
+    expiresAt: string;
+    reviewRequired: boolean;
+  }[];
   schemaVersion: 1;
   serverTime: string;
   execution: {

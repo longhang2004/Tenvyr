@@ -1,0 +1,3 @@
+[
+  "\n      ALTER TABLE \"coordination_runs\"\n        ADD COLUMN IF NOT EXISTS \"codexSessions\" jsonb\n    "
+]

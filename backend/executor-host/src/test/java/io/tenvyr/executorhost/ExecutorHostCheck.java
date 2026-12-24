@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.tenvyr.platform.Json;
 import io.tenvyr.worker.Cancellation;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Instant;
 import java.util.*;
@@ -21,7 +23,7 @@ public final class ExecutorHostCheck {
     public static void main(String[] args)throws Exception {
         Path repo=Path.of(args.length>0?args[0]:".").toAbsolutePath();launcher=repo.resolve("backend/executor-host/native/tenvyr-process-launcher");root=Files.createTempDirectory("tenvyr-executor-check-").toRealPath();System.setProperty("java.class.path",String.join(java.io.File.pathSeparator,Arrays.stream(System.getProperty("java.class.path").split(java.io.File.pathSeparator)).map(p->Path.of(p).toAbsolutePath().normalize().toString()).toList()));
         try{
-            nativeChecks();configChecks(repo);
+            nativeChecks();configChecks(repo);codexChecks();
             Supervisor.Outcome echoed=run(profile("echo",2000,65536,65536,"generic-cli"));check(echoed.kind().equals("succeeded")&&Json.parse(echoed.stdout()).path("opaque").asText().equals("input")&&echoed.stderr().equals("stderr-ok"),"Opaque stdin and bounded capture");
             Supervisor.Outcome failed=run(profile("fail",2000,65536,65536,"generic-cli"));check(failed.kind().equals("failed")&&failed.exitCode()==3,"Nonzero native exit");
             HostConfig.Profile argv=profile("argv",2000,65536,65536,"generic-cli","literal;$(touch sentinel)");check(run(argv).stdout().trim().equals("literal;$(touch sentinel)")&&!Files.exists(root.resolve("sentinel")),"No shell interpretation");
@@ -30,10 +32,103 @@ public final class ExecutorHostCheck {
             for(String stream:List.of("stdout","stderr")){Supervisor.Outcome limit=run(profile(stream,2000,1024,1024,"generic-cli"));check(limit.kind().equals("output_limit")&&limit.stream().equals(stream),"Byte bound "+stream);}
             Supervisor.Outcome deadline=Supervisor.supervise(launcher,profile("sleep",2000,65536,65536,"generic-cli"),Map.of(),Json.object(),null,new Cancellation(),Instant.now().minusSeconds(1).toString(),root,null,100);check(deadline.kind().equals("killed")&&deadline.trigger().equals("invocation_deadline"),"Past invocation deadline");
             Cancellation cancellation=new Cancellation();ExecutorService pool=Executors.newSingleThreadExecutor();try{Future<Supervisor.Outcome> running=pool.submit(()->Supervisor.supervise(launcher,profile("sleep",2000,65536,65536,"generic-cli"),Map.of(),Json.object(),null,cancellation,null,root,null,100));Thread.sleep(100);cancellation.cancel();check(running.get(3,TimeUnit.SECONDS).trigger().equals("shutdown"),"Shutdown kills session");}finally{pool.shutdownNow();}
+            var cancelled=Supervisor.supervise(launcher,profile("sleep",2000,65536,65536,"generic-cli"),
+                    Map.of(),Json.object(),null,new Cancellation(),null,root,null,100,null,()->true,null);
+            check("killed".equals(cancelled.kind())&&"operator_cancel".equals(cancelled.trigger()),"Operator cancellation drains generic CLI workers");
             realTreeKill("tree",true);realTreeKill("tree-exit",false);orphanChecks();
             System.out.println("Executor host config/native/process-group checks passed");
         }finally{try(var paths=Files.walk(root)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
     }
+    static void codexChecks() throws Exception {
+        String handshake = """
+                {"id":1,"result":{"userAgent":"tenvyr/0.163.0"}}
+                {"method":"configWarning","params":{}}
+                {"id":2,"result":{"thread":{"id":"th","ephemeral":true},"cwd":%s,"model":"gpt-5.4","sandbox":{"type":"readOnly","networkAccess":false},"approvalPolicy":"on-request","approvalsReviewer":"user"}}
+                {"id":3,"result":{"turn":{"id":"tu","status":"inProgress"}}}
+                """.formatted(Json.quote(root.toString()));
+        String answer = """
+                {"method":"item/completed","params":{"threadId":"th","turnId":"tu","item":{"type":"agentMessage","text":"ok","phase":"final_answer"}}}
+                """;
+        String done = """
+                {"method":"turn/completed","params":{"threadId":"th","turn":{"id":"tu","status":"completed"}}}
+                """;
+        String usage = """
+                {"method":"thread/tokenUsage/updated","params":{"threadId":"th","turnId":"tu","tokenUsage":{"total":{"inputTokens":10,"cachedInputTokens":3,"outputTokens":-1,"totalTokens":9007199254740992}}}}
+                """;
+        ByteArrayOutputStream sent = new ByteArrayOutputStream();
+        Supervisor.Outcome result = codexExchange(handshake + usage.replace(":10", ":5") + answer + usage
+                + answer.replace("\"tu\"", "\"other\"") + answer.replace("\"ok\"", "\"commentary\"").replace("final_answer","commentary")
+                + done.replace("\"th\"", "\"other\"") + done, sent);
+        check(result.kind().equals("succeeded") && result.stdout().equals("ok")
+                && result.usage().equals(Json.object("inputTokens",10,"cachedInputTokens",3)), "matching Codex answer and latest valid counters");
+        List<JsonNode> frames = sent.toString(StandardCharsets.UTF_8).lines().map(Json::parse).toList();
+        check(frames.size()==4 && !frames.get(1).has("id") && frames.get(2).at("/params/model").asText().equals("gpt-5.4")
+                && frames.get(2).at("/params/sandbox").asText().equals("read-only")
+                && !sent.toString(StandardCharsets.UTF_8).contains("private-id")
+                && Json.parse(frames.get(3).at("/params/input/0/text").asText()).path("context").has("note"),
+                "model goes through thread/start and only input/context reach Codex");
+        check(codexExchange(handshake + answer + done, sent).usage() == null, "unreported usage stays absent");
+        for (String bad : List.of(handshake + answer, handshake + done, handshake + answer + done.replace(":\"completed\"", ":\"failed\""),
+                handshake + answer + done.replace("\"tu\"", "\"wrong\""), handshake.replace("readOnly", "workspaceWrite") + answer + done,
+                handshake.replace("\"id\":2", "\"id\":5") + answer + done, handshake + "invalid\n",
+                handshake + "{\"id\":9,\"method\":\"item/commandExecution/requestApproval\"}\n" + answer + done,
+                "{\"id\":1,\"error\":{\"message\":\"secret\"}}\n")) {
+            Supervisor.Outcome failure = codexExchange(bad, sent);
+            check(failure.kind().equals("rpc_failed") && !failure.toString().contains("secret"), "fail closed on Codex protocol errors");
+        }
+        check(codexExchange("x".repeat(4097), sent).kind().equals("output_limit"), "bound unterminated Codex stdout");
+        for (boolean ignore : List.of(false,true)) {
+            Path ready = root.resolve("ready-" + ignore);
+            Path request = root.resolve("interrupt-" + ignore);
+            Path script = Files.writeString(root.resolve("server-" + ignore), """
+                    #!/bin/sh
+                    read -r init
+                    echo '%s'
+                    read -r initialized
+                    read -r thread
+                    echo '%s'
+                    read -r turn
+                    echo '%s'
+                    : > '%s'
+                    IFS= read -r interrupt || exit 1
+                    printf '%%s' "$interrupt" > '%s'
+                    %s
+                    echo '{"id":4,"result":{}}'
+                    echo '{"method":"turn/completed","params":{"threadId":"th","turn":{"id":"tu","status":"interrupted"}}}'
+                    """.formatted(handshake.lines().findFirst().orElseThrow(), handshake.lines().skip(2).findFirst().orElseThrow(),
+                            handshake.lines().skip(3).findFirst().orElseThrow(), ready, request, ignore ? "exec /bin/sleep 30" : ""));
+            check(script.toFile().setExecutable(true), "interrupt fixture");
+            HostConfig.Profile peer = new HostConfig.Profile("test", script.toString(), List.of("app-server","--listen","stdio://"),
+                    root,Map.of(),Map.of(),5000,4096,4096,4100,"TOKEN",null,null,"codex",true,null,false);
+            Supervisor.Outcome stopped = Supervisor.supervise(launcher,peer,Map.of(),Json.object("input","hello"),
+                    "gpt-5.4",new Cancellation(),null,root,null,null,() -> Files.exists(ready));
+            check("killed".equals(stopped.kind()) && "operator_cancel".equals(stopped.trigger())
+                    && Objects.equals(stopped.finalSignal(), ignore ? "SIGTERM" : null), "operator interrupt and fallback " + stopped);
+            JsonNode frame = Json.parse(Files.readString(request));
+            check(frame.path("id").asInt()==4 && "turn/interrupt".equals(frame.path("method").asText())
+                    && frame.path("params").equals(Json.object("threadId","th","turnId","tu")), "interrupt active turn only");
+        }
+        Path idle = Files.writeString(root.resolve("idle-server"), "#!/bin/sh\nexec /bin/sleep 30\n");
+        check(idle.toFile().setExecutable(true), "idle Codex executable");
+        HostConfig.Profile profile = new HostConfig.Profile("test", idle.toString(), List.of("app-server","--listen","stdio://"),
+                root,Map.of(),Map.of(),5000,4096,4096,4100,"TOKEN",null,null,"codex",true,null,false);
+        check(HostConfig.bindingError(profile, Json.object("requestedModelId","gpt-5.4"))==null
+                && HostConfig.bindingError(profile, Json.object("requestedModelId","bad;id"))!=null, "validate Codex model without CLI prefix");
+        for (boolean cancel : List.of(true,false)) {
+            Cancellation signal = new Cancellation();
+            Supervisor.Outcome stopped = Supervisor.supervise(launcher,profile,Map.of(),Json.object(),null,signal,
+                    Instant.now().plusMillis(200).toString(),root,pid->{if(cancel) signal.cancel();},100);
+            check(stopped.kind().equals("killed") && stopped.trigger().equals(cancel?"shutdown":"invocation_deadline"),
+                    "cancel or time out blocked App Server");
+        }
+    }
+
+    static Supervisor.Outcome codexExchange(String frames, ByteArrayOutputStream sent) {
+        sent.reset();
+        return new CodexAppServer(new ByteArrayInputStream(frames.getBytes(StandardCharsets.UTF_8)), sent, 4096)
+                .run(Json.object("input","hello","context",Json.object("note","test"),"invocationId","private-id"), "gpt-5.4", root);
+    }
+
     static void nativeChecks(){
         for(String kind:List.of("generic-cli","claude","codex","opencode")){NativeOutput.Result direct=nativeResult(kind,"{\"tasks\":[]}");check(direct.success()&&direct.output().path("tasks").isArray(),"Direct JSON "+kind);check(!nativeResult(kind,"not JSON").success(),"Malformed native output "+kind);check(!nativeResult(kind,"").success(),"Empty native output "+kind);}
         String codex="{\"type\":\"thread.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"first\\\":true}\"}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"final\\\":true}\"}}";check(nativeResult("codex",codex).output().path("final").asBoolean(),"Last Codex assistant message");

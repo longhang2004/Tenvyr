@@ -103,6 +103,11 @@ export function EvidenceTab({
                           }}
                         >
                           {att.stepId}
+                          {att.codexAccountAlias && (
+                            <div style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>
+                              Codex · {att.codexAccountAlias}
+                            </div>
+                          )}
                         </td>
                         <td>{att.attemptNumber}</td>
                         <td>

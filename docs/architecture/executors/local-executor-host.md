@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-10-16
+last_verified: 2026-12-22
 sources:
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/HostConfig.java
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/Supervisor.java
@@ -66,9 +66,15 @@ Landlock/seccomp/cgroup memory remain the upgrade path.
   `env` (child var -> host env var) plus resolved `secrets` references. No
   inherited environment. Secret VALUES are resolved at spawn time and never
   logged, persisted, or echoed by the host.
-- **Bounded input**: the canonical invocation is delivered on the child's
-  stdin as opaque JSON (bounded by the HTTP request body bound). Artifact
-  URIs are never interpreted as local paths.
+- **Bounded input**: ordinary CLIs receive the canonical invocation as JSON
+  on stdin. The Java [Codex App Server](./native-integrations.md) profile
+  exchanges bounded JSON lines over stdio. Only input and optional context
+  enter the turn text. The validated cwd and model go into thread settings.
+  The dynamic host takes session consent and thread identity from PostgreSQL.
+  It checks attempt cancellation approximately every 500 ms. On cancellation
+  or deadline it tries `turn/interrupt` and allows one second for a final
+  event before falling back to process-group termination.
+  Artifact URIs are never interpreted as local paths.
 - **Bounded output**: stdout/stderr are capped by actual UTF-8 bytes (not
   JavaScript character count); exceeding a bound kills the process group
   immediately.

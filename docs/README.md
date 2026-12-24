@@ -57,7 +57,8 @@ prose. The conflict must still be corrected rather than ignored.
   the [native integration matrix](architecture/executors/native-integrations.md),
   and the
   [invocation efficiency / context projection baseline](architecture/executors/invocation-efficiency.md)
-- Workers: [TypeScript](architecture/workers/typescript-worker-sdk.md),
+- Workers: [local Tenvyr harness](architecture/workers/tenvyr-harness.md),
+  [TypeScript](architecture/workers/typescript-worker-sdk.md),
   [Python](architecture/workers/python-worker-sdk.md),
   [Java](architecture/workers/java-worker-sdk.md),
   [C++](architecture/workers/cpp-worker.md), and the
@@ -68,6 +69,7 @@ prose. The conflict must still be corrected rather than ignored.
 - [User manual (English)](user-manual.md)
 - [Sổ tay người dùng (Tiếng Việt)](user-manual.vi.md)
 - [Local development](operations/local-development.md)
+- [Interactive `tenvyr` CLI](operations/tenvyr-cli.md)
 - [Configuration reference](operations/configuration.md)
 - [Testing and verification](operations/testing-and-verification.md)
 - [Package verification](operations/package-verification.md)
@@ -97,6 +99,10 @@ Developer tooling is not a Tenvyr production runtime feature.
 - [Product-name inventory](reference/product-name-inventory.json)
 
 ## Roadmap, plans, and history
+
+- [Multi-agent orchestrator, five-phase plan](plans/active/multi-agent-orchestrator/PLAN.md) (active through Phase 5)
+  - [Phase 3 · Harness and tool calling](plans/active/multi-agent-orchestrator/PHASE_3.md) is in progress.
+  - Phase 2 completed locally. See the [CLI guide](operations/tenvyr-cli.md), [Workbench](architecture/workbench.md) and [verification report](archive/plans/multi-agent-orchestrator/PHASE_2_REPORT.md).
 
 - Planned work: [roadmap index](roadmap/README.md), the accepted
   [M8–M11 productization roadmap](plans/active/tenvyr-productization-roadmap/ROADMAP.md) (M8–M10 plans archived; M11 remains active),

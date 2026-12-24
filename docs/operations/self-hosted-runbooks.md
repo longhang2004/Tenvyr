@@ -3,7 +3,7 @@ title: "Self-hosted deployment runbooks"
 status: current
 audience:
   - operator
-last_verified: 2026-10-15
+last_verified: 2026-12-24
 sources:
   - docker-compose.self-hosted.yml
   - backend/operations/src/main/java/io/tenvyr/operations/Operations.java
@@ -70,6 +70,11 @@ both values in `deploy.env` only after success.
 
 ## Backup and restore (drill vs recovery — practice the drill first)
 
+Migration `1722270029000` adds `harness_tool_calls`. Its bounded results
+can contain source text and patch previews. Protect dumps accordingly.
+Restore checks the exact application table inventory. For an earlier backup,
+restore on its matching release first, then upgrade and take a new backup.
+
 0. Maintenance serialization: only ONE backup/restore/upgrade maintenance
    operation may run at a time (exclusive lock at
    `backups/.maintenance.lock`; a concurrent operation fails fast with
@@ -79,7 +84,7 @@ both values in `deploy.env` only after success.
    - `.sha256` + `manifest.json`. The backup is VERIFIED before PASS: the
      dump is restored into an isolated `tenvyr_backup_verify` database and
      ALL manifest anchors (migration ledger fingerprint, table
-     inventory/count fingerprint over the complete authoritative 33-table
+     inventory/count fingerprint over the complete authoritative 37-table
      set, plan revision hash-ledger fingerprint, execution provenance
      anchor, representative terminal Capsule/export anchor) are computed
      FROM THE RESTORED DUMP — never from the live database. The manifest is

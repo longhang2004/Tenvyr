@@ -81,6 +81,29 @@ try {
   const candidate = JSON.parse(
     readFileSync(process.env.TENVYR_JAVA_CAPSULE_PATH, "utf8"),
   );
+  // Check Java's additional public fields against their authoritative rows.
+  // The legacy projection has no attempt IDs, lineage or reusable team config.
+  const [run] = await ds.query(
+    'SELECT e.input, r.config FROM executions e LEFT JOIN coordination_runs r ON r."executionId"=e.id WHERE e.id=$1',
+    [id],
+  );
+  if (original.projection.coordination) original.projection.coordination.run.config = run.config;
+  if (run.input?.handoff?.sourceExecutionId)
+    original.projection.sourceExecutionId = run.input.handoff.sourceExecutionId;
+  if (typeof run.input?.goal === "string")
+    original.projection.execution.goal = { preview: run.input.goal.slice(0, 4096), truncated: run.input.goal.length > 4096 };
+  const attempts = await ds.query(
+    'SELECT a.id, a."attemptNumber", s."stepId" FROM step_attempts a JOIN step_executions s ON s.id=a."logicalStepId" WHERE a."executionId"=$1',
+    [id],
+  );
+  for (const view of original.projection.attempts) {
+    const row = attempts.find(a => a.stepId === view.stepId && a.attemptNumber === view.attemptNumber);
+    assert.ok(row);
+    view.attemptId = row.id;
+  }
+  // The Java projection precedes Node startup, which can take seconds on a mounted workspace.
+  const elapsed =
+    Date.parse(original.projection.serverTime) - Date.parse(candidate.projection.serverTime);
   for (const value of [original, candidate]) {
     for (const [object, field] of [
       [value.capsule, "capturedAt"],
@@ -100,7 +123,8 @@ try {
     assert.ok(
       b && Number.isFinite(b.remainingDeadlineMs) && b.remainingDeadlineMs >= 0,
     );
-    assert.ok(Math.abs(a.remainingDeadlineMs - b.remainingDeadlineMs) < 5000);
+    const expectedRemaining = Math.max(0, b.remainingDeadlineMs - elapsed);
+    assert.ok(Math.abs(a.remainingDeadlineMs - expectedRemaining) < 5000);
     a.remainingDeadlineMs = b.remainingDeadlineMs = 0;
   }
   assert.deepEqual(

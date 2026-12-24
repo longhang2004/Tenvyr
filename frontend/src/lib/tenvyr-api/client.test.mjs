@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { TenvyrApiClient } from "./client.ts";
 import { TenvyrApiError } from "./errors.ts";
 import {
+  automaticTeam,
+  parseLaunchedExecution,
   parseConnectionTestResult,
   parseOpenCodeAuthBegin,
   parseProviderDiscovery,
@@ -12,6 +14,146 @@ import {
 
 describe("TenvyrApiClient", () => {
   const fakeBaseUrl = "http://fake-gateway.local";
+
+  test("automatic roles exclude stale, depleted and incompatible profiles and freeze distinct workers", () => {
+    const card = (id, extra = {}) => ({
+      connectionId: id, executorId: "exec", revoked: false, status: "AVAILABLE",
+      capabilities: ["invocation", "structuredResult"].map((key) => ({ key, supported: true })),
+      ...extra,
+    });
+    const bounds = { maxIterations: 3, maxWorkersPerIteration: 2, maxTotalWorkers: 6, loopDeadlineMs: 60000, delegationDepthMax: 1 };
+    const excluded = [
+      card("a", { status: "AUTH_REQUIRED" }), card("b", { revoked: true }),
+      card("c", { codexAccount: { state: "RATE_LIMITED" } }),
+      card("d", { codexAccount: { state: "STALE" } }), card("e", { capabilities: [] }),
+      card("f", { codexAccount: { state: "READY", primary: { usedPercent: 100 } } }),
+    ];
+    assert.equal(automaticTeam(excluded, bounds), null);
+    const cards = [card("y"), card("z"), ...excluded, card("x"), card("x")];
+    const { config } = automaticTeam(cards, bounds);
+    assert.deepEqual(config, automaticTeam(cards.reverse(), bounds).config);
+    assert.equal(config.planner.name, "x");
+    assert.equal(config.verifier.name, "x");
+    assert.deepEqual(config.allowedTargets, [{ connectionId: "x" }, { connectionId: "y" }]);
+    assert.equal(config.roleIsolation, true);
+    assert.equal(config.delegationDepthMax, 1);
+    assert.deepEqual(config.allowedExecutors, ["exec"]);
+    assert.equal(automaticTeam([card("solo")], bounds).config.allowedWorkers.length, 1);
+  });
+
+  test("timeline follows both cursor fields, discards provider data and deduplicates on reconnect", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const receivedAt = "2026-12-22T11:01:00.123456Z";
+    const row = { id: "a", stepAttemptId: "att", executionId: "exec", receivedAt,
+      type: "progress", sequence: 0, payload: { transcript: "private" } };
+    const next = { id: row.id, receivedAt };
+    const later = { ...row, id: "b", type: "private", sequence: 2 };
+    const pages = [{ events: [row], next }, { events: [row, later], next: null }, { events: [later], next: null }];
+    const cursors = [];
+    t.mock.method(globalThis, "fetch", async (url) => {
+      const { pathname, searchParams } = new URL(url);
+      assert.equal(pathname, "/api/executions/exec/events");
+      cursors.push([searchParams.get("afterReceivedAt"), searchParams.get("afterId")]);
+      return Response.json({ success: true, data: pages.shift() });
+    });
+    const page = await client.readTimeline("exec", []);
+    assert.equal(page.gap, true);
+    assert.equal(page.events.length, 2);
+    assert.equal(page.events[1].type, "unknown");
+    assert.doesNotMatch(JSON.stringify(page), /private/);
+    assert.deepEqual((await client.readTimeline("exec", page.events)).events, page.events);
+    assert.deepEqual(cursors, [[null, null], [receivedAt, "a"], [receivedAt, "b"]]);
+  });
+
+  test("timeline bounds paging and rejects out-of-scope events", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    let sequence = 0;
+    t.mock.method(globalThis, "fetch", async () => {
+      const events = Array.from({ length: 50 }, () => ({
+        id: "event-" + sequence, stepAttemptId: "att", executionId: "exec",
+        receivedAt: "2026-12-22T11:01:00Z", type: "heartbeat", sequence: sequence++,
+      }));
+      return Response.json({ success: true, data: { events, next: events.at(-1) } });
+    });
+    const page = await client.readTimeline("exec", []);
+    assert.equal(page.more, true);
+    assert.equal(page.truncated, true);
+    assert.equal(sequence, 200);
+    assert.equal(page.events.length, 100);
+    await assert.rejects(client.readTimeline("other", []), /malformed/);
+  });
+
+  test("diff reads only bounded file metadata from the expected execution", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const file = { path: "src/test.ts", status: " M", additions: 3, deletions: 1, binary: false };
+    const body = { schemaVersion: 1, executionId: "exec", known: true, patch: "private", filesTruncated: true,
+      truncated: true, files: [file, { ...file, path: "image", binary: true, additions: null, deletions: null }] };
+    t.mock.method(globalThis, "fetch", async (url) => {
+      assert.equal(url, fakeBaseUrl + "/api/workbench/executions/exec/diff");
+      return Response.json(body);
+    });
+    const diff = await client.getExecutionDiff("exec");
+    assert.equal(diff.filesTruncated, true);
+    assert.deepEqual(diff.files, body.files);
+    assert.ok(!("patch" in diff));
+    for (const path of ["../escape", "/tmp/outside", "file\u001b[31m", "bidi\u202e"]) {
+      body.files[0].path = path;
+      await assert.rejects(client.getExecutionDiff("exec"), /malformed/);
+    }
+    body.known = false;
+    assert.deepEqual((await client.getExecutionDiff("exec")).files, []);
+    body.executionId = "other";
+    await assert.rejects(client.getExecutionDiff("exec"), /malformed/);
+  });
+
+  test("only explicit current coordinator choices POST and successful HTTP rejections stay rejected", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const run = { phase: "WAITING_FOR_HUMAN", waitReason: "Choose now", currentIterationNumber: 2, runId: "run" };
+    const posts = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      if (options.method === "GET") return Response.json({ schemaVersion: 1, execution: { id: "exec", status: "RUNNING" },
+        attempts: [], coordination: { run, iterations: [] } });
+      assert.equal(url, fakeBaseUrl + "/api/workbench/commands/waits/run");
+      const body = JSON.parse(options.body);
+      posts.push(body);
+      return Response.json({ action: "resolve-wait", idempotencyKey: body.idempotencyKey,
+        outcome: body.approve ? "rejected" : "executed", result: { runId: "run" } });
+    });
+    const decide = (approve, confirm, expected = run) => client.decideCoordinatorWait("exec", approve, confirm, expected);
+    assert.equal(await decide(true, () => false), false);
+    await assert.rejects(decide(true, () => true, { ...run, currentIterationNumber: 1 }), /changed/);
+    await assert.rejects(decide(true, () => true, { ...run, waitReason: "stale" }), /changed/);
+    assert.equal(posts.length, 0);
+    await assert.rejects(decide(true, () => true), /rejected/);
+    assert.equal(await decide(false, (message) => message.includes(run.waitReason)), true);
+    assert.equal(posts[1].approve, false);
+    assert.equal(posts[1].expectedIterationNumber, 2);
+    assert.equal(posts[1].expectedWaitReason, run.waitReason);
+  });
+
+  test("follow-up preserves old omission and retries recover only a matching destination", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const bodies = [];
+    const result = { sourceExecutionId: "source", executionId: "child", runId: "run" };
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      assert.equal(url, fakeBaseUrl + "/api/workbench/commands/executions/source/continue");
+      bodies.push(JSON.parse(options.body));
+      if (bodies.length === 2) throw new Error("Lost response");
+      return Response.json({ action: "continue-run", idempotencyKey: bodies.at(-1).idempotencyKey, outcome: "duplicate", result });
+    });
+    const legacy = { idempotencyKey: "old", config: { schemaVersion: 1 } };
+    const request = { ...legacy, idempotencyKey: "same", followUpGoal: "Check previous work" };
+    await client.continueWorkbenchExecution("source", legacy);
+    await assert.rejects(client.continueWorkbenchExecution("source", request), /Lost response/);
+    const { data } = await client.continueWorkbenchExecution("source", request);
+    assert.deepEqual(bodies, [legacy, request, request]);
+    assert.equal(parseLaunchedExecution(data, "same", "source"), "child");
+    for (const changed of [
+      { outcome: "rejected" }, { action: "start-team-run" }, { idempotencyKey: "changed" },
+      { result: { ...result, executionId: "source" } }, { result: { ...result, sourceExecutionId: "wrong" } },
+      { result: { ...result, runId: "" } },
+    ]) assert.throws(() => parseLaunchedExecution({ ...data, ...changed }, "same", "source"));
+  });
 
   test("getRuntimeOnboarding fetches runtime kind status", async () => {
     const originalFetch = globalThis.fetch;
@@ -43,6 +185,39 @@ describe("TenvyrApiClient", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("only explicit Codex onboarding opts into App Server", async (t) => {
+    const bodies = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      assert.equal(url, `${fakeBaseUrl}/api/workbench/commands/onboard-runtime`);
+      assert.equal(options.method, "POST");
+      bodies.push(JSON.parse(options.body));
+      return Response.json({ data: {} });
+    });
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    await client.onboardRuntime("codex", "default");
+    await client.onboardRuntime("codex", "opt-in", "app-server");
+    await client.onboardRuntime("claude", "other", "app-server");
+    assert.deepEqual(bodies, [
+      { runtimeKind: "codex", idempotencyKey: "default" },
+      { runtimeKind: "codex", idempotencyKey: "opt-in", codexTransport: "app-server" },
+      { runtimeKind: "claude", idempotencyKey: "other" },
+    ]);
+  });
+
+  test("team runs send Codex consent only when explicitly supplied", async (t) => {
+    const bodies = [];
+    t.mock.method(globalThis, "fetch", async (_, options) => {
+      bodies.push(JSON.parse(options.body));
+      return Response.json({ data: {} });
+    });
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const run = { workspace: { workspaceId: "ws" }, config: { schemaVersion: 1 } };
+    const codexSession = { consent: true, retentionHours: 8 };
+    await client.startTeamRun(run);
+    await client.startTeamRun({ ...run, codexSession });
+    assert.deepEqual(bodies, [run, { ...run, codexSession }]);
   });
 
   test("startTeamRun sends payload with idempotency key", async () => {
@@ -145,6 +320,23 @@ describe("TenvyrApiClient", () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  test("Workbench preserves gateway failures even when HTTP reports success", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const conflict = "This source bundle already has child child-1 for a different goal or team.";
+    t.mock.method(globalThis, "fetch", async (_url, options) => {
+      const post = options.method === "POST";
+      return Response.json(
+        { success: false, data: null, error: post ? conflict : "Execution missing" },
+        { status: post ? 201 : 200 },
+      );
+    });
+    await assert.rejects(
+      client.continueWorkbenchExecution("parent", { idempotencyKey: "retry", config: {}, followUpGoal: "Other goal" }),
+      { name: "TenvyrApiError", message: conflict, status: 201 },
+    );
+    await assert.rejects(client.getWorkbenchExecution("missing"), { name: "TenvyrApiError", message: "Execution missing" });
   });
 
   test("normalizes HTTP error responses into TenvyrApiError", async () => {

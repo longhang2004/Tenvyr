@@ -56,11 +56,15 @@ Thumbs.db
 .env.staging
 .env.development.local
 .env.local.path
+docker-compose.override.yml
 
 # CodeGraph and SQLite local files
 *.db
 *.sqlite
 .codegraph/
+
+# Local CLI state (operator-private submission record and stack logs)
+.tenvyr/
 
 # Local documentation and agent scratch artifacts
 docs/_scratch/

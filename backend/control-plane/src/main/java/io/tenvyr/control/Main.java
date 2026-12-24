@@ -12,6 +12,7 @@ public final class Main implements AutoCloseable {
     private final Http http;
     private final AgentAdapterRouter adapters;
     private final ProviderDiscoveryService providers;
+    private final CodexAccounts accounts;
     private final RuntimeRecoveryService recovery;
     private final WorkspaceExecutionService leases;
     private boolean started,closed;
@@ -28,7 +29,7 @@ public final class Main implements AutoCloseable {
         RuntimeConnectionService connections=new RuntimeConnectionService(db);
         WorkspaceService workspaces=new WorkspaceService(db);
         leases=new WorkspaceExecutionService(db);
-        RuntimeCoordinationService coordination=new RuntimeCoordinationService(db,authority.plans,authority.budget,connections,leases);
+        RuntimeCoordinationService coordination=new RuntimeCoordinationService(db,authority,connections,leases);
         RuntimeFacade runtime=new RuntimeFacade(connections,leases,coordination);
         ExecutionService executions=new ExecutionService(db,authority,runtime,transport,conditions);
         authority.bind(pipelines,executions,runtime,transport);
@@ -44,7 +45,12 @@ public final class Main implements AutoCloseable {
         HandoffService handoffs=new HandoffService(db,executions,coordination,leases);
         providers=new ProviderDiscoveryService(connections,environment);
         WorkbenchCommandService commands=new WorkbenchCommandService(db,executions,coordination,authority.capsules,connections,workspaces,leases,handoffs,sources,providers,onboarding,environment);
-        new ControlRoutes(pipelines,executions,engine,events,callbacks,connections,workspaces,onboarding,sources,providers,commands,new WorkbenchProjectionService(db,connections,authority.capsules,authority.delegation),new AttentionService(db)).register(http);
+        accounts=new CodexAccounts(db,connections,environment);
+        new ControlRoutes(pipelines,executions,engine,events,callbacks,connections,workspaces,onboarding,sources,providers,commands,new WorkbenchProjectionService(db,connections,authority.capsules,authority.delegation),new AttentionService(db),leases).register(http,accounts);
+        if(environment.containsKey("TENVYR_HARNESS_GRANT_SECRET")) {
+            HarnessTools tools=new HarnessTools(db,transport,authority.policy,leases,environment);
+            http.route("POST","/internal/harness/tools",tools::handle);
+        }
         handlers=engine;
     }
     private final AgentAdapter.Handlers handlers;
@@ -66,7 +72,7 @@ public final class Main implements AutoCloseable {
         if(closed)return;
         closed=true;
         Exception failure=null;
-        for(AutoCloseable resource:new AutoCloseable[]{http,recovery,adapters,providers,db})try{resource.close();}catch(Exception error){if(failure==null)failure=error;else failure.addSuppressed(error);}
+        for(AutoCloseable resource:new AutoCloseable[]{http,recovery,adapters,providers,accounts,db})try{resource.close();}catch(Exception error){if(failure==null)failure=error;else failure.addSuppressed(error);}
         if(failure!=null)throw failure;
     }
     public static void main(String[] args) throws Exception {

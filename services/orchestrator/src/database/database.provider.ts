@@ -58,6 +58,10 @@ import { WorkspaceExecutionAllocationKey1722270023000 } from "./migrations/17222
 import { WorkspaceExecutionUniqueAllocationKey1722270024000 } from "./migrations/1722270024000-WorkspaceExecutionUniqueAllocationKey";
 import { WorkspaceExecutionReleaseOperation1722270025000 } from "./migrations/1722270025000-WorkspaceExecutionReleaseOperation";
 import { WorkspaceReleaseLock1722270026000 } from "./migrations/1722270026000-WorkspaceReleaseLock";
+import { CodexSessions1722270027000 } from "./migrations/1722270027000-CodexSessions";
+import { CodexAccounts1722270028000 } from "./migrations/1722270028000-CodexAccounts";
+import { HarnessToolCalls1722270029000 } from "./migrations/1722270029000-HarnessToolCalls";
+import { HarnessToolCallEntity } from "../entities/harness-tool-call.entity";
 import { ModelSourceEntity } from "../entities/model-source.entity";
 import { WorkspaceExecutionEntity } from "../entities/workspace-execution.entity";
 import { HandoffEntity } from "../entities/handoff.entity";
@@ -115,6 +119,7 @@ export function databaseOptions(
       WorkspaceExecutionEntity,
       HandoffEntity,
       WorkspaceReleaseLockEntity,
+      HarnessToolCallEntity,
     ],
     migrations: [
       MilestoneZeroFoundation1722270000000,
@@ -144,6 +149,9 @@ export function databaseOptions(
       WorkspaceExecutionUniqueAllocationKey1722270024000,
       WorkspaceExecutionReleaseOperation1722270025000,
       WorkspaceReleaseLock1722270026000,
+      CodexSessions1722270027000,
+      CodexAccounts1722270028000,
+      HarnessToolCalls1722270029000,
     ],
     migrationsRun:
       !disposableDevelopment && env.TENVYR_DB_MIGRATIONS !== "false",

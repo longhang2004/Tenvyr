@@ -4,8 +4,10 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-09-10
+last_verified: 2026-12-22
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/RuntimeProfiles.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchCommandService.java
   - services/orchestrator/src/executors/runtime-connection.ts
   - services/orchestrator/src/executors/runtime-connection.spec.ts
   - docs/archive/plans/tenvyr-productization-roadmap/M8-runtime-connections/SPEC.md
@@ -14,6 +16,25 @@ sources:
 # Runtime Connections (M8)
 
 ## Purpose
+
+The Java control plane supports an opt-in
+[Codex App Server profile](./native-integrations.md). A Codex onboarding
+status with `codexAppServerVersion` advertises the option. The frozen
+profile keeps `runtimeKind: "codex"` with fixed App Server arguments.
+Workbench cards derive `codexTransport: "app-server"` from that revision,
+including after reconnect. A connection test preserves the connection ID
+in both `result.connectionId` and `result.receipt.connectionId`.
+The version probe accepts a numeric CLI version in a banner such as
+`codex-cli 0.163.0` and a standalone labelled version such as `fixture-1`.
+An App Server connection alone grants no persistence. Opt in per new team
+run with a workspace. The host checks the revision and configuration hash
+before using any [saved thread](./native-integrations.md#persistent-sessions).
+Use [managed accounts](./native-integrations.md#managed-codex-accounts)
+to select different ChatGPT subscriptions. Each alias is a separate
+connection with a fixed profile. Refresh it through the account action.
+Generic probes would inspect the default CLI login and are disabled for
+managed accounts. To change the profile, link another alias. Existing
+`codex exec` and default-home App Server connections keep their behavior.
 
 A Runtime Connection is operator-owned configuration selecting an executor and
 a runtime profile plus credential references and declared/detected

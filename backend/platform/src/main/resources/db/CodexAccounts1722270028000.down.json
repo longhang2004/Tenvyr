@@ -1,0 +1,3 @@
+[
+  "\n      ALTER TABLE \"runtime_connections\"\n        DROP COLUMN IF EXISTS \"codexAccount\"\n    "
+]

@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-10-16
+last_verified: 2026-12-23
 sources:
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/HostConfig.java
   - backend/control-plane/src/main/java/io/tenvyr/control/Main.java
@@ -45,7 +45,7 @@ Values below are variable names and source defaults, never production secret val
 | `POSTGRES_DB`                        | Optional; uses the persistent compatibility default recorded in `.env.example`.                                                                                                                                                  |
 | `TENVYR_DB_MIGRATIONS`               | Optional; migrations run by default. Exact `false` disables startup migration execution.                                                                                                                                         |
 | `TENVYR_DB_SYNCHRONIZE`              | Disposable development only; exact `true` works only with `NODE_ENV=development`. Always off in production.                                                                                                                      |
-| `KAFKA_BROKERS`                      | Optional comma-separated brokers; defaults to `localhost:9092`.                                                                                                                                                                  |
+| `KAFKA_BROKERS`                      | Optional comma-separated brokers. The standalone service defaults to `localhost:9092`. The dev launcher and CLI use the Compose host listener at `127.0.0.1:29092`.                                                                                                                                                                  |
 | `KAFKA_CLIENT_ID`                    | Optional; legacy compatibility default `agentweave-orchestrator`.                                                                                                                                                                |
 | `GATEWAY_URL`                        | Optional; defaults to `http://127.0.0.1:3000` (explicit IPv4 loopback; never localhost address-family dependent).                                                                                                                |
 | `ORCHESTRATOR_AGENT_NAMES`           | Optional; defaults to `code-reviewer,observability`.                                                                                                                                                                             |

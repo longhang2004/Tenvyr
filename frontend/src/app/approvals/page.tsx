@@ -11,7 +11,6 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { tenvyrApi } from "../../lib/tenvyr-api/client.ts";
-import { parseWorkbenchCommandResult } from "../../lib/tenvyr-api/guards.ts";
 import type { WorkbenchExecutionSummaryV1 } from "../../lib/tenvyr-api/types.ts";
 import { EmptyState } from "../../components/shared/EmptyState.tsx";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.tsx";
@@ -48,25 +47,9 @@ export default function ApprovalsPage() {
     setActingId(executionId);
     setNotice(null);
     try {
-      // First fetch the execution projection to get the coordination runId
-      const proj = await tenvyrApi.getWorkbenchExecution(executionId);
-      const runId = proj?.coordination?.run?.runId;
-      if (!runId) {
-        throw new Error("No coordination run associated with execution");
-      }
-
-      const res = await tenvyrApi.resolveWait(runId, approve);
-      const command = parseWorkbenchCommandResult(res.data);
-      if (command.outcome === "executed" || command.outcome === "duplicate") {
-        setNotice({
-          type: "success",
-          message: approve
-            ? `Run ${executionId.slice(0, 8)} approved. Loop resumed.`
-            : `Run ${executionId.slice(0, 8)} denied. Loop halted.`,
-        });
+      if (await tenvyrApi.decideCoordinatorWait(executionId, approve, (message) => window.confirm(message))) {
+        setNotice({ type: "success", message: "Coordinator decision recorded." });
         await loadApprovals();
-      } else {
-        setNotice({ type: "error", message: command.error?.message || "Failed to record approval decision" });
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -178,7 +161,7 @@ export default function ApprovalsPage() {
                 <button
                   type="button"
                   onClick={() => handleDecision(run.id, false)}
-                  disabled={actingId === run.id}
+                  disabled={actingId !== null}
                   className="btn btn-danger btn-sm"
                 >
                   <XCircle size={14} />
@@ -187,7 +170,7 @@ export default function ApprovalsPage() {
                 <button
                   type="button"
                   onClick={() => handleDecision(run.id, true)}
-                  disabled={actingId === run.id}
+                  disabled={actingId !== null}
                   className="btn btn-success btn-sm"
                 >
                   <CheckCircle2 size={14} />
