@@ -13,6 +13,7 @@ sources:
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessTools.java
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkspaceRead.java
   - backend/executor-host/native/workspace_linux.go
+  - backend/executor-host/native/workspace_linux_test.go
   - backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java
   - backend/worker/src/main/java/io/tenvyr/worker/Worker.java
   - backend/worker/src/test/java/io/tenvyr/worker/HarnessCheck.java
@@ -233,6 +234,10 @@ their own durable ledger. Engine dispatch policy and step reservations still
 apply. The harness has no per-turn spend grant.
 
 ## Verify without a model account
+
+On Linux, run `(cd backend/executor-host/native && go test ./...)` to check
+file limits, link swaps and rejection of private key markers. The test builds
+a PEM block from dummy text at runtime.
 
 `pnpm backend:test` runs the scripted loop. The integration runner includes
 `WorkerIntegrationCheck` for HTTP limits and cancellation and

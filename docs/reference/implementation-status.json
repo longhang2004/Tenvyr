@@ -2330,6 +2330,7 @@
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
         "backend/review-api/src/test/java/io/tenvyr/review/ReviewSchemaIT.java",
         "backend/executor-host/native/workspace_linux_test.go",
+        ".github/workflows/release-ci.yml",
         "scripts/backend-database-check.mjs"
       ],
       "docs": [

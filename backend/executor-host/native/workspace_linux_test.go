@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"strings"
@@ -54,7 +55,7 @@ func TestWorkspaceRead(t *testing.T) {
 	write("big", strings.Repeat("x", maxFile+1))
 	write("binary", "x.*\x00")
 	write("bad", "x.*\xff")
-	write("cert", "-----BEGIN RSA PRIVATE KEY-----")
+	write("cert", string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: []byte("fixture")})))
 	for _, name := range []string{".env", "credentials.json", "test.pem", "secret.txt", "id_rsa", "foo.env.local"} {
 		write(name, "x.* leak")
 		if read(name) != nil {
