@@ -214,16 +214,16 @@ export function AppShell({ children }: AppShellProps) {
 
         {/* Sidebar Footer */}
         <div
+          className="sidebar-footer"
           style={{
             padding: "0.75rem 1rem",
-            borderTop: "1px solid var(--border-color)",
             display: "flex",
             flexDirection: "column",
             gap: "0.5rem",
             fontSize: "0.75rem",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem" }}>
             <span style={{ color: "var(--text-muted)" }}>Gateway</span>
             <div style={{ display: "flex", alignItems: "center", gap: "0.35rem" }}>
               {gatewayStatus === "online" ? (

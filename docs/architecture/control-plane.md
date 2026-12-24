@@ -3,7 +3,7 @@ title: Control Plane
 status: current
 audience:
   - developer
-last_verified: 2026-10-15
+last_verified: 2026-12-22
 sources:
   - backend/control-plane/src/main/java/io/tenvyr/control/Main.java
   - backend/control-plane/src/main/java/io/tenvyr/control/engine
@@ -44,8 +44,13 @@ sources:
 The default implementation is Java 17 in `backend/control-plane`;
 `io.tenvyr.control.Main` owns composition and recovery. The Go helper implements
 native session/process-group operations. The retained TypeScript sources and
-tests provide the executable compatibility reference. Public routes, 36 entity
-tables, 27 TypeORM migrations and persisted identities are unchanged. See
+tests provide the executable compatibility reference. Both implementations
+use 36 entity tables and the same 29 migration identities. Migration 28
+adds the nullable `coordination_runs."codexSessions"` column for
+[opt-in Codex sessions](./executors/native-integrations.md#persistent-sessions).
+Migration 29 adds `runtime_connections."codexAccount"` for named profiles
+and quota snapshots. The legacy TypeScript entity excludes it from default
+reads. The Java services own the managed profile lifecycle. See
 [backend development and verification](../development/java-backend.md) for
 builds, security boundaries and acceptance gates.
 

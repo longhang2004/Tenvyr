@@ -26,7 +26,7 @@ import java.util.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * T02 Integration Test: Review PostgreSQL Schema, Retained 27 Ledger Identities,
+ * T02 Integration Test: Review PostgreSQL Schema, Retained Ledger Identities,
  * Exact Constraints, Indexes, and UTF-8 Byte Bounds.
  * Requires real disposable PostgreSQL (no H2/mocks).
  */
@@ -179,11 +179,11 @@ public class ReviewSchemaIT {
     }
 
     @Test
-    @DisplayName("Retained TypeORM migration ledger preserves exact 27 legacy entries, names, and timestamps in order")
-    void testRetainedMigrationsLedgerPreservedExact27Identities() throws Exception {
+    @DisplayName("Review startup preserves all TypeORM migration names and timestamps in order")
+    void testRetainedMigrationsLedgerPreservedExactIdentities() throws Exception {
         JsonNode ledger = Migrator.ledger();
         assertTrue(ledger.isArray());
-        assertEquals(27, ledger.size(), "Migrator.ledger must define exactly 27 entries");
+        assertEquals(30, ledger.size(), "Expected the core migrations through the harness tool ledger");
 
         try (Connection conn = dataSource.getConnection()) {
             try (PreparedStatement ps = conn.prepareStatement(
@@ -191,7 +191,7 @@ public class ReviewSchemaIT {
                 try (ResultSet rs = ps.executeQuery()) {
                     int count = 0;
                     while (rs.next()) {
-                        assertTrue(count < 27, "Must not have more than 27 migrations");
+                        assertTrue(count < ledger.size(), "Unexpected migration in the core ledger");
                         JsonNode expected = ledger.get(count);
                         assertEquals(expected.path("name").asText(), rs.getString("name"),
                                 "Migration name at position " + count + " must match exact ledger identity");
@@ -199,7 +199,7 @@ public class ReviewSchemaIT {
                                 "Migration timestamp at position " + count + " must match exact ledger timestamp");
                         count++;
                     }
-                    assertEquals(27, count, "Base ledger must retain exactly 27 migration entries");
+                    assertEquals(ledger.size(), count, "Review startup must retain every core migration");
                 }
             }
         }

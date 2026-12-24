@@ -3,8 +3,10 @@ title: Coordinator Loop Domain (M9)
 status: current
 audience:
   - developer
-last_verified: 2026-09-10
+last_verified: 2026-12-23
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/Coordination.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/RuntimeCoordinationService.java
   - services/orchestrator/src/domain/coordination.ts
   - services/orchestrator/src/domain/coordination.spec.ts
   - docs/archive/plans/tenvyr-productization-roadmap/M9-supervised-agent-team-execution/SPEC.md
@@ -21,6 +23,22 @@ proposes `ACCEPT | CONTINUE | FAIL | WAIT_FOR_HUMAN`. The Coordinator alone
 validates, persists, schedules, waits, and terminalizes. Planner/Verifier
 receive no repositories, transactions, dispatch access, mutable pipeline
 entities, or secret values.
+
+## Sharing a connection across roles
+
+The Java coordinator accepts `config.roleIsolation: true`. The launch form
+enables it for managed Codex accounts and when roles share a connection.
+The coordinator derives distinct planner and verifier transport names from
+the role and connection ID. A worker keeps its canonical connection agent.
+The frozen worker allowlist and allowed model targets are supplied to the
+planner. Each proposed worker must match a permitted connection and agent.
+Coordinator aliases, reserved coordinator step IDs and unlisted models are
+rejected. The original role separation rules still apply when the flag is absent.
+
+One subscription can run all three roles. Each role has a separate thread
+when persistence is enabled. They share the run's workspace and the selected
+account's quota. This provides conversation and routing isolation within a
+trusted local deployment. It does not create separate OS users or worktrees.
 
 ## Implemented (slice 1 — pure semantics)
 
@@ -223,3 +241,15 @@ Coordinator rejects mismatched identity (anti-replay).
   decisions change nothing.
 - Aggregation is explicit-selection and byte-bounded with deterministic
   truncation metadata.
+- The planner receives approved workers, model targets, limits, remaining
+  deadline, available budget when configured, and bounded feedback from
+  the preceding verifier. A validated task example is included when possible.
+- `ExecutionService.writerBusy` serializes coordinated attempts on the same
+  physical path at claim and dispatch. The local executor holds a PostgreSQL
+  path lock during process execution and drain. Transfer and release also
+  check this lock. Legacy independent pipelines retain parallel execution.
+  External workers cannot attest to process drain after loss of connectivity.
+- An operator can pin a wait to its iteration and reason. The server checks
+  both under the run lock. Denial and loop limits terminate the execution,
+  cancel outstanding work and preserve its lease. Acceptance lets the
+  ordinary execution engine finish materializing results.

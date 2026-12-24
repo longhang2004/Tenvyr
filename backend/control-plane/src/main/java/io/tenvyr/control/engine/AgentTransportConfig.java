@@ -21,6 +21,14 @@ public final class AgentTransportConfig {
   }
   public ObjectNode forAgent(String agent){ObjectNode configured=agents.get(agent);if(configured!=null)return configured.deepCopy();if(agent.startsWith("conn__")||agent.startsWith("conn:")){String bearer=first("EXECUTOR_HOST_BEARER_TOKEN","HTTP_AGENT_BEARER_TOKEN"),secret=first("HTTP_AGENT_CALLBACK_SECRET","LOOPBACK_CALLBACK_SECRET");if(bearer==null||secret==null)throw new IllegalStateException("Local Runtime Bridge credentials missing");return Json.object("kind","http","submitUrl",Optional.ofNullable(first("LOCAL_EXECUTOR_HOST_URL","EXECUTOR_HOST_URL")).orElse("http://127.0.0.1:3002/v1/runs"),"bearer",bearer,"keyId","host-callback-v1","secret",secret,"requestTimeoutMs",300000,"maxResponseBytes",16777216,"delegationModes",Json.array("opaque","observed"));}return Json.object("kind","kafka","delegationModes",Json.array("opaque","observed"));}
   public HttpProfile httpForAgent(String agent){ObjectNode n=forAgent(agent);return !n.path("kind").asText().equals("http")?null:new HttpProfile(n.path("submitUrl").asText(),Json.text(n,"bearer"),n.path("keyId").asText(),n.path("secret").asText(),n.path("requestTimeoutMs").asInt(),n.path("maxResponseBytes").asInt());}
+  /** Only the control plane knows this key. The grant travels in the submitted copy, never the outbox. */
+  public String harnessGrant(JsonNode invocation) {
+    String key=env.get("TENVYR_HARNESS_GRANT_SECRET");
+    if(key==null||key.isBlank()||!"tenvyr-harness".equals(invocation.at("/target/agent").asText())
+        ||!invocation.at("/metadata/tenvyr/executionWorkspace").isObject()||invocation.has("connection"))return null;
+    return HttpAgentAdapter.signature(key,"tenvyr-harness","workspace-v1",
+        Json.canonical(invocation).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+  }
   public boolean hasKafkaAgents(){return agents.values().stream().anyMatch(n->n.path("kind").asText().equals("kafka"));}
   public boolean supportsObserved(String agent){for(JsonNode mode:forAgent(agent).path("delegationModes"))if(mode.asText().equals("observed"))return true;return false;}
   public ObjectNode descriptor(String agent){if(agent.isBlank()||agent.length()>255)throw new AdapterError("EXECUTOR_DESCRIPTOR_INVALID",false,"Invalid executor agent");ObjectNode config=forAgent(agent),profile=Json.object("kind",config.get("kind"));ObjectNode descriptor=Json.object("schemaVersion","1","executorId","agent:"+agent,"agent",agent,"kind",config.get("kind"),"capabilities",Json.object("cancel",false));if(config.path("kind").asText().equals("http")){ObjectNode http=Json.object("submitUrl",config.get("submitUrl"),"requestTimeoutMs",config.get("requestTimeoutMs"),"maxResponseBytes",config.get("maxResponseBytes"));descriptor.set("httpProfile",http);profile.set("httpProfile",http);}descriptor.put("configHash",Json.hash(profile));return descriptor;}

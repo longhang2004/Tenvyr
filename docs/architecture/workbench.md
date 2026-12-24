@@ -4,14 +4,19 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-09-15
+last_verified: 2026-12-23
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccounts.java
+  - frontend/src/app/runtimes/CodexAccounts.tsx
   - services/orchestrator/src/services/workbench-projection.service.ts
   - services/orchestrator/src/services/workbench-command.service.ts
   - services/orchestrator/src/services/workbench-release-workspace.ts
   - services/orchestrator/src/workbench.controller.ts
   - services/gateway/src/app.controller.ts
   - frontend/src/lib/tenvyr-api/client.ts
+  - frontend/src/app/runs/new/page.tsx
+  - frontend/src/app/runs/[executionId]/RunTimeline.tsx
+  - frontend/src/app/globals.css
   - services/orchestrator/src/services/runtime-connection.service.ts
 ---
 
@@ -25,6 +30,28 @@ inspection — without service calls or database knowledge. Loopback /
 private trusted-operator only: the External Production Exposure Gate stays
 OPEN, so the Workbench surface is internal and must display that
 limitation.
+
+## Codex accounts
+
+Use **Runtimes → Codex accounts** to link each subscription by alias.
+The Java control plane and gateway support three JSON POSTs under
+`/workbench/codex/accounts` (add `/api` through the gateway).
+
+| Operation | Request fields | Response fields |
+| --- | --- | --- |
+| `start` | `alias` | `connectionId`, `flowId`, `verificationUrl`, `userCode`, `expiresAt` |
+| `cancel` | `connectionId`, `flowId` | `connectionId` |
+| `refresh` | `connectionId` | `connectionId` |
+
+Device authorization is transient. Keep the tab open while signing in.
+The browser polls `GET /workbench/connections` for the public `codexAccount`
+state. A successful login binds the connection to that account. Lost login
+flows expire and can be restarted. Revocation disables the connection in
+Tenvyr and leaves provider-side credentials under Codex control.
+
+The execution projection includes `quotaPaused` for affected connections and
+`attempts[].codexAccountAlias` for managed attempts. **Evidence & Attempts**
+shows which alias was selected. See [quota behavior and isolation](./executors/native-integrations.md#managed-codex-accounts).
 
 ## Authoritative projection
 
@@ -193,3 +220,30 @@ delete/test/refresh` — idempotent and audit-recorded exactly like the M10
   envelopes are parsed with `parseWorkbenchCommandResult`
   (executed / duplicate / rejected / malformed) — never optimistic
   defaults.
+
+## Phase 2 · terminal client parity
+
+**Automatic team** provides a compact goal composer with a registered
+worktree and a proposed team. **Full New Run form** retains explicit model,
+workspace and session choices. The run page shows attempts, quota waits,
+decisions, bounded event history and a manual changes view. A terminal
+run accepts a same-team follow-up. `/new` returns to a fresh run.
+
+At widths up to 768 px the navigation scrolls horizontally above the
+content. The full form stacks role selectors and evidence fields when
+space is limited. A disconnect disables coordinator decisions until the
+browser reloads the execution.
+
+The gateway can return a failed Workbench response with HTTP 200 or 201.
+The client checks `success: false` before interpreting a projection or
+command receipt. A conflicting follow-up shows the existing child ID.
+Open that run to continue editing the transferred worktree.
+
+The browser and [CLI](../operations/tenvyr-cli.md) use the gateway paths
+`POST /api/workbench/commands/executions/:executionId/continue` and
+`GET /api/workbench/executions/:executionId/diff`. The execution projection
+adds the attempt ID, original team config and optional source execution ID.
+Event pages retain PostgreSQL timestamp precision. Clients advance by
+`afterReceivedAt` and `afterId`, suppress duplicates and refresh authoritative
+state on reconnect. Tool summaries remain unknown without trusted evidence.
+The CLI parity tests import the frontend guards and client directly.

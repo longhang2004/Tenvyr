@@ -1,5 +1,8 @@
 import { TenvyrApiError } from "./errors.ts";
+import { MalformedResponseError, parseExecutionDiff, parseExecutionEvents, parseWorkbenchCommandResult } from "./guards.ts";
 import type {
+  ExecutionEventCursor,
+  ExecutionEventSummary,
   ActiveAuthFlowV1,
   ApiResponse,
   RuntimeKind,
@@ -70,6 +73,7 @@ export class TenvyrApiClient {
       method?: string;
       body?: unknown;
       headers?: Record<string, string>;
+      timeoutMs?: number;
     } = {},
   ): Promise<T> {
     const url = `${this.baseUrl}${path.startsWith("/") ? path : `/${path}`}`;
@@ -78,6 +82,7 @@ export class TenvyrApiClient {
     try {
       response = await fetch(url, {
         method: options.method || "GET",
+        ...(options.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
         headers: {
           ...(options.body !== undefined
             ? { "Content-Type": "application/json" }
@@ -111,7 +116,10 @@ export class TenvyrApiClient {
       return null as unknown as T;
     }
 
-    if (!response.ok) {
+    // The gateway can forward an upstream rejection as HTTP 200/201.
+    // Workbench calls expect projections or receipts, never a failed envelope.
+    if (!response.ok || (path.startsWith("/api/workbench/") && data !== null &&
+        typeof data === "object" && "success" in data && data.success === false)) {
       throw TenvyrApiError.fromResponse(response.status, data);
     }
 
@@ -135,14 +143,37 @@ export class TenvyrApiClient {
   async onboardRuntime(
     runtimeKind: RuntimeKind | string,
     idempotencyKey: string = crypto.randomUUID(),
+    codexTransport?: "app-server",
   ): Promise<ApiResponse<WorkbenchCommandResultV1<{ connectionId: string }>>> {
     return this.request("/api/workbench/commands/onboard-runtime", {
       method: "POST",
-      body: { runtimeKind, idempotencyKey },
+      body: { runtimeKind, idempotencyKey, codexTransport: runtimeKind === "codex" ? codexTransport : undefined },
     });
   }
 
   // Runtime Connections
+  startCodexLogin(alias: string) {
+    return this.request<unknown>("/api/workbench/codex/accounts/start", {
+      method: "POST", body: { alias },
+    });
+  }
+
+  async refreshCodexAccount(connectionId: string) {
+    const response = await this.request<{ connectionId?: string }>("/api/workbench/codex/accounts/refresh", {
+      method: "POST", body: { connectionId },
+    });
+    if (response?.connectionId !== connectionId) throw new Error("Codex account refresh failed");
+    return response;
+  }
+
+  async cancelCodexLogin(connectionId: string, flowId: string) {
+    const response = await this.request<{ connectionId?: string }>("/api/workbench/codex/accounts/cancel", {
+      method: "POST", body: { connectionId, flowId },
+    });
+    if (response?.connectionId !== connectionId) throw new Error("Codex sign-in cancellation failed");
+    return response;
+  }
+
   async getWorkbenchConnections(): Promise<{
     cards: WorkbenchConnectionCardV1[];
     serverTime: string;
@@ -236,11 +267,12 @@ export class TenvyrApiClient {
   async startTeamRun(
     request: StartTeamRunRequest,
   ): Promise<
-    ApiResponse<WorkbenchCommandResultV1<{ executionId: string; workspace?: string }>>
+    ApiResponse<WorkbenchCommandResultV1<{ executionId: string; runId: string; workspace?: string }>>
   > {
     return this.request("/api/workbench/commands/start-team-run", {
       method: "POST",
       body: request,
+      timeoutMs: 60_000,
     });
   }
 
@@ -455,9 +487,59 @@ export class TenvyrApiClient {
   async getWorkbenchExecution(
     executionId: string,
   ): Promise<WorkbenchExecutionProjectionV1> {
-    return this.request(
+    const view = await this.request<WorkbenchExecutionProjectionV1>(
       `/api/workbench/executions/${encodeURIComponent(executionId)}`,
+      { timeoutMs: 10_000 },
     );
+    if (view?.schemaVersion !== 1 || view.execution?.id !== executionId ||
+        typeof view.execution.status !== "string" || !Array.isArray(view.attempts) ||
+        (view.coordination !== null && (!view.coordination?.run?.runId || !Array.isArray(view.coordination.iterations)))) {
+      throw new MalformedResponseError("execution projection");
+    }
+    return view;
+  }
+
+  async getExecutionDiff(executionId: string) {
+    const view = await this.request(
+      `/api/workbench/executions/${encodeURIComponent(executionId)}/diff`, { timeoutMs: 20_000 },
+    );
+    return parseExecutionDiff(view, executionId);
+  }
+
+  async getExecutionEvents(executionId: string, after?: ExecutionEventCursor) {
+    const params = new URLSearchParams({ limit: "50" });
+    if (after) {
+      params.set("afterReceivedAt", after.receivedAt);
+      params.set("afterId", after.id);
+    }
+    const response = await this.request(
+      `/api/executions/${encodeURIComponent(executionId)}/events?${params}`, { timeoutMs: 10_000 },
+    );
+    return parseExecutionEvents(response, executionId);
+  }
+
+  async readTimeline(executionId: string, previous: ExecutionEventSummary[]) {
+    const rows = new Map(previous.map((row) => [row.id, row]));
+    const sequences = new Map(previous.map((row) => [row.stepAttemptId, row.sequence]));
+    let cursor: ExecutionEventCursor | undefined = previous.at(-1);
+    let more = false;
+    let gap = false;
+    for (let page = 0; page < 4; page++) {
+      const { events, next } = await this.getExecutionEvents(executionId, cursor);
+      const size = rows.size;
+      for (const row of events) {
+        if (rows.has(row.id)) continue;
+        const last = sequences.get(row.stepAttemptId);
+        if (last !== undefined && row.sequence !== last + 1) gap = true;
+        sequences.set(row.stepAttemptId, row.sequence);
+        rows.set(row.id, row);
+      }
+      more = next !== null;
+      if (!next) break;
+      if (next.id === cursor?.id || rows.size === size) throw new MalformedResponseError("stalled cursor");
+      cursor = next;
+    }
+    return { events: Array.from(rows.values()).slice(-100), more, gap, truncated: rows.size > 100 };
   }
 
   /** PP1 Slice B: exception-driven Attention queue (READ projection). */
@@ -469,14 +551,42 @@ export class TenvyrApiClient {
     runId: string,
     approve: boolean,
     idempotencyKey: string = crypto.randomUUID(),
+    expected?: { expectedIterationNumber: number; expectedWaitReason: string },
   ): Promise<ApiResponse<WorkbenchCommandResultV1>> {
     return this.request(
       `/api/workbench/commands/waits/${encodeURIComponent(runId)}`,
       {
         method: "POST",
-        body: { approve, idempotencyKey },
+        body: { approve, idempotencyKey, ...expected },
+        timeoutMs: 20_000,
       },
     );
+  }
+
+  async decideCoordinatorWait(
+    executionId: string, approve: boolean, confirm: (summary: string) => boolean,
+    expected?: { runId: string; currentIterationNumber: number; waitReason: string | null },
+  ) {
+    const projection = await this.getWorkbenchExecution(executionId);
+    const run = projection.coordination?.run;
+    if (!run || run.phase !== "WAITING_FOR_HUMAN" ||
+        !Number.isSafeInteger(run.currentIterationNumber) || run.currentIterationNumber < 1 ||
+        typeof run.waitReason !== "string" || !run.waitReason.trim() ||
+        (expected && (expected.runId !== run.runId || expected.currentIterationNumber !== run.currentIterationNumber ||
+          expected.waitReason !== run.waitReason))) {
+      throw new Error("This coordinator decision changed. Refresh and review the current wait.");
+    }
+    if (!confirm(`${approve ? "Approve" : "Deny"} coordinator wait on ${executionId}, iteration ${run.currentIterationNumber}?\nThis decision only controls the loop. Tool and policy approvals are separate.\n\n${run.waitReason}`)) return false;
+    const key = crypto.randomUUID();
+    const res = await this.resolveWait(run.runId, approve, key, {
+      expectedIterationNumber: run.currentIterationNumber, expectedWaitReason: run.waitReason,
+    });
+    const command = parseWorkbenchCommandResult<{ runId: string }>(res.data);
+    if (command.outcome === "rejected") throw new Error(command.error?.message || "Decision rejected");
+    if (command.action !== "resolve-wait" || command.idempotencyKey !== key || command.result?.runId !== run.runId) {
+      throw new MalformedResponseError("wait receipt");
+    }
+    return true;
   }
 
   async cancelWorkbenchExecution(
@@ -488,6 +598,7 @@ export class TenvyrApiClient {
       {
         method: "POST",
         body: { idempotencyKey },
+        timeoutMs: 20_000,
       },
     );
   }
@@ -495,7 +606,7 @@ export class TenvyrApiClient {
   async replayWorkbenchExecution(
     executionId: string,
     idempotencyKey: string = crypto.randomUUID(),
-  ): Promise<ApiResponse<WorkbenchCommandResultV1<{ executionId: string }>>> {
+  ): Promise<ApiResponse<WorkbenchCommandResultV1<{ targetExecutionId: string }>>> {
     return this.request(
       `/api/workbench/commands/executions/${encodeURIComponent(executionId)}/replay`,
       {
@@ -512,6 +623,7 @@ export class TenvyrApiClient {
     request: {
       idempotencyKey: string;
       config: CoordinationConfigV1;
+      followUpGoal?: string;
     },
   ): Promise<
     ApiResponse<
@@ -528,6 +640,7 @@ export class TenvyrApiClient {
       {
         method: "POST",
         body: request,
+        timeoutMs: 60_000,
       },
     );
   }

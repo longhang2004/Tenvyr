@@ -15,12 +15,18 @@ import {
   type ConnectionStatusState,
   type ConnectionTestReceiptV1,
   type ConnectionTestResultV1,
+  type ExecutionDiffV1,
+  type ExecutionEventCursor,
+  type ExecutionEventSummary,
   type OpenCodeAuthBeginV1,
   type OpenCodeAuthMethodV1,
   type ProviderAuthMethodsV1,
   type ProviderDiscoveryV1,
   type RuntimeModelsRefreshV1,
   type RuntimeProviderV1,
+  type TeamBoundsV1,
+  type CoordinationConfigV1,
+  type WorkbenchConnectionCardV1,
   type TestTargetEvidenceV1,
   type WorkbenchCommandResultV1,
 } from "./types.ts";
@@ -45,6 +51,78 @@ function isFiniteNumber(value: unknown): value is number {
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.length > 0;
+}
+
+function isIdentifier(value: unknown): value is string {
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,254}$/.test(value);
+}
+
+export function parseLaunchedExecution(value: unknown, key: string, source?: string) {
+  const command = parseWorkbenchCommandResult(value);
+  if (command.idempotencyKey !== key || command.action !== (source ? "continue-run" : "start-team-run")) {
+    throw new MalformedResponseError("launch receipt");
+  }
+  if (command.outcome === "rejected") throw new Error(command.error?.message || "Launch rejected");
+  const result = command.result;
+  if (!isRecord(result) || !isIdentifier(result.executionId) || !isIdentifier(result.runId) ||
+      (source && (result.sourceExecutionId !== source || result.executionId === source))) {
+    throw new MalformedResponseError("launch destination");
+  }
+  return result.executionId;
+}
+
+function parseCursor(value: unknown): ExecutionEventCursor {
+  if (!isRecord(value) || !isIdentifier(value.id) || !isNonEmptyString(value.receivedAt) ||
+      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(value.receivedAt) ||
+      !Number.isFinite(Date.parse(value.receivedAt))) {
+    throw new MalformedResponseError("event cursor");
+  }
+  return { id: value.id, receivedAt: value.receivedAt };
+}
+
+export function parseExecutionEvents(value: unknown, executionId: string) {
+  if (!isRecord(value) || value.success !== true || !isRecord(value.data) ||
+      !Array.isArray(value.data.events) || value.data.events.length > 50) {
+    throw new MalformedResponseError("events");
+  }
+  const events = value.data.events.map((row: unknown): ExecutionEventSummary => {
+    if (!isRecord(row) || row.executionId !== executionId || !isIdentifier(row.stepAttemptId) ||
+        !isFiniteNumber(row.sequence) || !Number.isSafeInteger(row.sequence) || row.sequence < 0 ||
+        !isNonEmptyString(row.type)) throw new MalformedResponseError("event");
+    const type = ["accepted", "progress", "heartbeat", "log", "artifact", "completed", "failed"]
+      .includes(row.type) ? row.type : "unknown";
+    return { ...parseCursor(row), stepAttemptId: row.stepAttemptId, sequence: row.sequence, type };
+  });
+  const next = value.data.next === null ? null : parseCursor(value.data.next);
+  if (next && (next.id !== events.at(-1)?.id ||
+      Date.parse(next.receivedAt) !== Date.parse(events.at(-1)?.receivedAt ?? ""))) {
+    throw new MalformedResponseError("event cursor mismatch");
+  }
+  return { events, next };
+}
+
+function lineCount(value: unknown) {
+  if (value === null || (isFiniteNumber(value) && Number.isSafeInteger(value) && value >= 0)) return value;
+  throw new MalformedResponseError("diff count");
+}
+
+export function parseExecutionDiff(value: unknown, executionId: string): ExecutionDiffV1 {
+  if (!isRecord(value) || value.schemaVersion !== 1 || value.executionId !== executionId ||
+      typeof value.known !== "boolean" || typeof value.truncated !== "boolean" ||
+      typeof value.filesTruncated !== "boolean" || !Array.isArray(value.files) || value.files.length > 128) {
+    throw new MalformedResponseError("execution diff");
+  }
+  const files = value.known ? value.files.map((file: unknown) => {
+    if (!isRecord(file) || !isNonEmptyString(file.path) || file.path.length > 4096 ||
+        file.path.startsWith("/") || file.path.includes("\\") || file.path.split("/").includes("..") ||
+        /[^ -~\u00a0-\u2029\u202f-\u2065\u206a-\uffff]/.test(file.path) ||
+        typeof file.binary !== "boolean" || !isNonEmptyString(file.status) || !/^[ MADRCUT?!]{2}$/.test(file.status)) {
+      throw new MalformedResponseError("diff file");
+    }
+    return { path: file.path, status: file.status, binary: file.binary,
+      additions: lineCount(file.additions), deletions: lineCount(file.deletions) };
+  }) : [];
+  return { known: value.known, files, filesTruncated: value.filesTruncated, truncated: value.truncated };
 }
 
 export function isConnectionStatusState(
@@ -384,12 +462,23 @@ export function parseActiveAuthFlows(value: unknown): ActiveAuthFlowV1[] {
  *  selectable; AUTH_REQUIRED points at the Runtimes sign-in; UNAVAILABLE
  *  carries its reason; DEGRADED stays selectable but visibly warned. */
 export function pickerReadiness(c: {
+  codexAccount?: { state: string };
   revoked: boolean;
   status: string;
   reasonCode: string | null;
 }): { selectable: boolean; reason: string | null } {
   if (c.revoked || c.status === "REVOKED") {
     return { selectable: false, reason: "Revoked" };
+  }
+  const state = c.codexAccount?.state;
+  if (c.codexAccount && state !== "READY" && state !== "QUOTA_UNKNOWN" && state !== "RATE_LIMITED") {
+    return { selectable: false, reason: (state || "Unknown") + " — check Runtimes" };
+  }
+  if ((c.status === "AVAILABLE" || c.status === "DEGRADED") && state === "QUOTA_UNKNOWN") {
+    return { selectable: true, reason: "Provider did not report quota" };
+  }
+  if ((c.status === "AVAILABLE" || c.status === "DEGRADED") && state === "RATE_LIMITED") {
+    return { selectable: true, reason: "Rate limited — work will pause" };
   }
   switch (c.status) {
     case "AVAILABLE":
@@ -429,6 +518,33 @@ export function parseTestTargetEvidence(value: unknown): TestTargetEvidenceV1 {
   };
 }
 
+export function automaticTeam(cards: WorkbenchConnectionCardV1[], bounds?: TeamBoundsV1) {
+  if (!bounds || bounds.maxWorkersPerIteration < 1) return null;
+  const eligible = cards.filter((card) =>
+    card.revoked === false && pickerReadiness(card).selectable && !!card.executorId &&
+    card.codexAccount?.state !== "RATE_LIMITED" &&
+    ![card.codexAccount?.primary, card.codexAccount?.secondary].some((quota) => quota && quota.usedPercent >= 100) &&
+    card.capabilities?.some((c) => c.key === "invocation" && c.supported === true),
+  ).sort((a, b) => a.connectionId < b.connectionId ? -1 : a.connectionId > b.connectionId ? 1 : 0);
+  const coordinator = eligible.find((card) =>
+    card.capabilities.some((c) => c.key === "structuredResult" && c.supported === true));
+  if (!coordinator) return null;
+  const workers = Array.from(new Map(eligible.map((card) => [card.connectionId, card])).values())
+    .slice(0, bounds.maxWorkersPerIteration);
+  const selection = (card: WorkbenchConnectionCardV1) => ({ kind: "connection" as const, name: card.connectionId });
+  const config: CoordinationConfigV1 = {
+    schemaVersion: 1, roleIsolation: true,
+    planner: selection(coordinator), verifier: selection(coordinator),
+    allowedWorkers: workers.map(selection),
+    allowedTargets: workers.map(({ connectionId }) => ({ connectionId })),
+    allowedExecutors: Array.from(new Set([coordinator.executorId, ...workers.map((card) => card.executorId)])),
+    maxIterations: bounds.maxIterations, maxWorkersPerIteration: bounds.maxWorkersPerIteration,
+    maxTotalWorkers: bounds.maxTotalWorkers, loopDeadlineMs: bounds.loopDeadlineMs,
+    delegationDepthMax: bounds.delegationDepthMax,
+  };
+  return { coordinator, workers, config };
+}
+
 /**
  * A provider is a selectable Team Run target IFF the runtime reports it
  * AUTHENTICATED. Catalog visibility never equals execution compatibility.
@@ -445,4 +561,17 @@ export function selectableProviders(
  *  state. */
 export function providerStateKey(connectionId: string, providerId: string): string {
   return `${connectionId}::${providerId}`;
+}
+
+export function parseCodexLogin(value: unknown, alias: string) {
+  if (!isRecord(value) ||
+      value.connectionId !== "conn:codex-" + alias ||
+      !isNonEmptyString(value.flowId) ||
+      value.verificationUrl !== "https://auth.openai.com/codex/device" ||
+      !isNonEmptyString(value.userCode) || !/^[A-Za-z0-9-]{4,32}$/.test(value.userCode) ||
+      !isNonEmptyString(value.expiresAt) || !(Date.parse(value.expiresAt) > Date.now())) {
+    throw new MalformedResponseError("codexLogin");
+  }
+  const { connectionId, flowId, verificationUrl, userCode, expiresAt } = value;
+  return { connectionId, flowId, verificationUrl, userCode, expiresAt };
 }

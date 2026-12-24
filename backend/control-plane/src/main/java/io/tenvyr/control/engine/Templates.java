@@ -12,6 +12,10 @@ public final class Templates {
   public static ObjectNode context(JsonNode input,List<ObjectNode> steps){ObjectNode table=Json.object();for(ObjectNode step:steps){ObjectNode value=Json.object("result",step.get("output"),"output",step.get("output"),"status",step.get("status"),"error",step.get("error"),"attempt",step.get("attempt"));table.set(step.path("stepId").asText(),value);}return Json.object("pipeline",Json.object("input",input),"steps",table);}
   public static JsonNode resolve(JsonNode value,JsonNode context){
     if(value==null)return NullNode.instance;
+    // The coordinator already materialized this prompt. Feedback must never expand
+    // a template into the full result of a previous step.
+    if("planner".equals(Json.text(value,"role"))&&"TaskBatchProposalV1".equals(value.at("/outputContract/schema").asText()))
+      return value.deepCopy();
     if(value.isArray()){ArrayNode out=Json.array();for(JsonNode n:value)out.add(resolve(n,context));return out;}
     if(value.isObject()){ObjectNode out=Json.object();value.fields().forEachRemaining(e->out.set(e.getKey(),resolve(e.getValue(),context)));return out;}
     if(!value.isTextual())return value.deepCopy();

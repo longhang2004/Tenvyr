@@ -10,6 +10,7 @@ import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.*;
@@ -29,9 +30,80 @@ public final class WorkerIntegrationCheck {
     static long results(String id){return captured.stream().filter(c->c.body.has("status")&&id.equals(c.body.path("invocationId").asText())).count();}
     static JsonNode result(String id){return captured.stream().filter(c->c.body.has("status")&&id.equals(c.body.path("invocationId").asText())).findFirst().orElseThrow().body;}
     public static void main(String[] args)throws Exception {
+        localModelTransport();
         Path root=Path.of(args.length>0?args[0]:".");template=(ObjectNode)Json.parse(Files.readString(root.resolve("contracts/conformance/run-request/valid/minimal.json")));
         HttpServer callback=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);ExecutorService executor=Executors.newCachedThreadPool();callback.setExecutor(executor);callback.createContext("/",exchange->{byte[] raw=exchange.getRequestBody().readAllBytes();String id=exchange.getRequestHeaders().getFirst(CallbackDelivery.DELIVERY_ID),timestamp=exchange.getRequestHeaders().getFirst(CallbackDelivery.TIMESTAMP),signature=exchange.getRequestHeaders().getFirst(CallbackDelivery.SIGNATURE);check("key".equals(exchange.getRequestHeaders().getFirst(CallbackDelivery.KEY_ID)),"Callback key header");check(CallbackDelivery.signature("secret",timestamp,id,raw).equals(signature),"Signature over exact transmitted bytes");captured.add(new Captured(raw,id,timestamp,signature,Json.parse(new String(raw,StandardCharsets.UTF_8))));int attempt=callbackAttempts.incrementAndGet();int status=attempt<=retryResponses?503:callbackStatus.get();if(attempt<=retryResponses)exchange.getResponseHeaders().set("Retry-After","0");byte[] response=new byte[callbackBytes.get()];exchange.sendResponseHeaders(status,response.length==0?-1:response.length);if(response.length>0)exchange.getResponseBody().write(response);exchange.close();});callback.start();callbackPort=callback.getAddress().getPort();
-        try{admissionAndFifo();callbackChecks();eventsAndTimeout();stress();shutdownChecks();System.out.println("Worker HTTP/adversarial/stress integration checks passed");}finally{callback.stop(0);executor.shutdownNow();}
+        try{HarnessCheck.workspace(root,config());admissionAndFifo();callbackChecks();eventsAndTimeout();stress();shutdownChecks();System.out.println("Worker HTTP/adversarial/stress integration checks passed");}finally{callback.stop(0);executor.shutdownNow();}
+    }
+    static void localModelTransport()throws Exception {
+        HttpServer server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        ExecutorService pool=Executors.newCachedThreadPool();
+        AtomicReference<String> mode=new AtomicReference<>("valid");
+        AtomicBoolean redirected=new AtomicBoolean();
+        Semaphore started=new Semaphore(0);
+        CountDownLatch release=new CountDownLatch(1);
+        server.setExecutor(pool);
+        server.createContext("/redirect",exchange->{redirected.set(true);exchange.sendResponseHeaders(204,-1);exchange.close();});
+        server.createContext("/v1/chat/completions",exchange->{
+            try(exchange){
+                exchange.getRequestBody().readAllBytes();
+                if(!exchange.getRequestMethod().equals("POST")){exchange.sendResponseHeaders(405,-1);return;}
+                String scenario=mode.get();
+                if(scenario.equals("redirect")){
+                    exchange.getResponseHeaders().set("Location","/redirect");
+                    exchange.sendResponseHeaders(307,-1);
+                    return;
+                }
+                if(!scenario.equals("headers")){
+                    exchange.getResponseHeaders().set("Content-Type",scenario.equals("mime")?"text/html":"application/json");
+                    exchange.sendResponseHeaders(200,0);
+                }
+                if(scenario.equals("stall")||scenario.equals("headers")){
+                    if(scenario.equals("stall")){
+                        exchange.getResponseBody().write('{');exchange.getResponseBody().flush();
+                    }
+                    started.release();
+                    try{release.await(8,TimeUnit.SECONDS);}catch(InterruptedException e){Thread.currentThread().interrupt();}
+                    return;
+                }
+                String response=switch(scenario){
+                    case "duplicate" -> "{\"ok\":false,\"ok\":true}";
+                    case "oversize" -> "{\"x\":\""+"é".repeat(32765)+"\"}";
+                    default -> "{\"ok\":true}";
+                };
+                exchange.getResponseBody().write(response.getBytes(StandardCharsets.UTF_8));
+            }
+        });
+        server.start();
+        try{
+            LocalChatModel model=new LocalChatModel(server.getAddress().getPort());
+            check(model.complete(Json.object(),new Cancellation(),Instant.now().plusSeconds(3)).path("ok").asBoolean(),"Valid local model POST");
+            for(String scenario:List.of("duplicate","oversize","redirect","mime")){
+                mode.set(scenario);
+                try{
+                    model.complete(Json.object(),new Cancellation(),Instant.now().plusSeconds(3));
+                    throw new AssertionError("Accepted model response: "+scenario);
+                }catch(TimeoutException|CancellationException|InterruptedException e){throw e;}
+                catch(Exception expected){ /* Invalid model response. */ }
+                check(!redirected.get(),"Model redirect target contacted");
+            }
+            for(String scenario:List.of("stall","headers","cancel")){
+                boolean cancel=scenario.equals("cancel");
+                mode.set(cancel?"stall":scenario);
+                Cancellation signal=new Cancellation();
+                Instant deadline=Instant.now().plusSeconds(cancel?10:1);
+                Future<JsonNode> call=pool.submit(()->model.complete(Json.object(),signal,deadline));
+                check(started.tryAcquire(2,TimeUnit.SECONDS),"Model request started");
+                if(cancel)signal.cancel();
+                try{
+                    call.get(3,TimeUnit.SECONDS);
+                    throw new AssertionError("Accepted stalled model body");
+                }catch(ExecutionException e){
+                    check(cancel?e.getCause() instanceof CancellationException:e.getCause() instanceof TimeoutException,
+                        "Unexpected stalled body failure: "+e.getCause());
+                }
+            }
+        }finally{release.countDown();server.stop(0);pool.shutdownNow();}
     }
     static void admissionAndFifo()throws Exception {
         CountDownLatch firstStarted=new CountDownLatch(1),release=new CountDownLatch(1);List<String> order=new CopyOnWriteArrayList<>();WorkerConfig c=config();c.concurrency=1;c.maxQueuedRuns=1;c.idempotencyMaxEntries=2;

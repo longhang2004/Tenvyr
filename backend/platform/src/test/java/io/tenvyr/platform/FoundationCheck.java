@@ -15,7 +15,28 @@ public final class FoundationCheck {
     private static int checks=0;
     private static void check(boolean ok,String message){checks++;if(!ok)throw new AssertionError(message);}
     private static void rejects(Runnable work,String message){try{work.run();throw new AssertionError("Accepted "+message);}catch(IllegalArgumentException expected){checks++;}}
+    private static void codexQuota() {
+        var account = Json.object("type","chatgpt","email","test@example.invalid","planType","plus");
+        var binding = Json.object("alias","work");
+        var limits = Json.object("rateLimits",Json.object("primary",Json.object("usedPercent",0)),
+                "rateLimitsByLimitId",Json.object("codex",Json.object(
+                        "primary",Json.object("usedPercent",25,"windowDurationMins",300,"resetsAt",1900000000),
+                        "secondary",Json.object("usedPercent",100,"ignored","private"))));
+        check("RATE_LIMITED".equals(CodexAccount.update(binding,account,limits)), "secondary quota blocks dispatch");
+        check(!binding.toString().contains("private") && !binding.toString().contains("@")
+                && binding.at("/primary/usedPercent").asInt()==25, "bounded Codex evidence");
+        check("RATE_LIMITED".equals(CodexAccount.update(binding,account,Json.object())), "unknown cannot clear exhaustion");
+        check("ACCOUNT_CHANGED".equals(CodexAccount.update(binding,account.deepCopy().put("email","other@example.invalid"),limits)),
+                "account cannot be rebound silently");
+        check("LOGIN_REQUIRED".equals(CodexAccount.update(binding,Json.object("type","apiKey"),limits)), "ChatGPT login required");
+        check("QUOTA_UNKNOWN".equals(CodexAccount.update(Json.object(),account,Json.object())), "absent quota is unknown");
+        var now = java.time.Instant.now();
+        binding.put("state","READY").put("checkedAt",now.minusSeconds(301).toString());
+        check("STALE".equals(CodexAccount.view(Json.object("codexAccount",binding),now).path("state").asText()),
+                "stale account projection");
+    }
     public static void main(String[] args)throws Exception {
+        codexQuota();
         Path root=Path.of(args.length==0?".":args[0]),fixtures=root.resolve("contracts/conformance");
         for(String kind:List.of("run-request","run-accepted","results","json-numbers"))for(String validity:List.of("valid","invalid"))try(var files=Files.list(fixtures.resolve(kind).resolve(validity))){for(Path file:files.filter(p->p.toString().endsWith(".json")).toList()){
             JsonNode value=Json.parse(Files.readString(file));Runnable parse=()->{switch(kind){case "run-request"->Protocol.httpRequest(value);case "run-accepted"->Protocol.httpAccepted(value);case "results"->Protocol.result(value);default->{if(value.has("invocation"))Protocol.httpRequest(value);else Protocol.result(value);}}};
@@ -31,7 +52,7 @@ public final class FoundationCheck {
         JsonNode deep=Json.value("leaf");for(int i=0;i<5000;i++)deep=Json.array(deep);check(ExecutionState.jsonValueUtf8Size(deep)==10006,"iterative deep size");
         check(Approval.approvalExpiry(Instant.EPOCH,1).equals(Instant.ofEpochMilli(1)),"approval expiry");rejects(()->Approval.assertApprovalTransition("APPROVED","DENIED"),"approval terminal transition");
         check(Workspace.parseAcceptanceEvidence(Json.object("extra",1))==null,"acceptance evidence actual source ignores extra keys");check(WorkspaceExecution.executionWorkspaceIdentityFromRow(Json.object("state","FAILED","executionPath","/tmp"))==null,"workspace failed identity");rejects(()->WorkspaceExecution.parseExecutionWorkspaceIdentity(Json.object("schemaVersion",1,"path","/tmp","mode","shared","workspaceExecutionId","x","sourceWorkspaceId","x","extra",1)),"workspace closed identity");
-        check(TransportIdentity.boundedKafkaScope("x".repeat(256)).equals("kafka-sha256:"+Json.sha256("x".repeat(256))),"bounded transport hashing");check(Entities.tables().size()==36,"entity inventory");check(Migrator.ledger().size()==27,"migration inventory");
+        check(TransportIdentity.boundedKafkaScope("x".repeat(256)).equals("kafka-sha256:"+Json.sha256("x".repeat(256))),"bounded transport hashing");check(Entities.tables().size()==37,"entity inventory");check(Migrator.ledger().size()==30,"migration inventory");
         Path goldens=args.length>1?Path.of(args[1]):root.resolve("backend/platform/src/test/resources/node-canonical-goldens.json");
         JsonNode vectors=Json.parse(Files.readString(goldens));int failures=0;
         for(JsonNode vector:vectors){String actual=Json.canonical(vector.get("value")),expected=vector.path("canonical").asText();if(!actual.equals(expected)||!Json.hash(vector.get("value")).equals(vector.path("hash").asText())){failures++;if(failures<=12)System.err.println("Canonical/hash mismatch "+vector.path("name").asText()+": expected "+expected+" actual "+actual);}else checks++;}

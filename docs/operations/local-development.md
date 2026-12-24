@@ -108,7 +108,10 @@ docker-internal hostname). Run those agents inside the full Compose stack
 prompts. A change gracefully stops application services, rebuilds Java/Go and restarts them;
 PostgreSQL/Kafka containers remain running throughout reload.
 frontend HMR remains active. Build outputs are excluded to prevent restart loops.
-Use `TENVYR_DEV_WATCH=0 pnpm dev` for a single supervised run. For automatic
+Use `TENVYR_DEV_WATCH=0 pnpm dev` for a single supervised run. The readiness
+gate waits up to 180 seconds per service; on slow filesystems (for example a
+WSL mount of a Windows drive) the first frontend compile can exceed it —
+raise the budget with `TENVYR_READY_TIMEOUT_MS=600000 pnpm dev`. For automatic
 container rebuilds, use Compose Watch:
 
 ```bash
@@ -188,6 +191,13 @@ set -a && source examples/python-http-worker/.env && set +a
 ```
 
 Both examples require callback authentication values. Their checked-in `.env.example` files contain placeholders only. Do not commit populated `.env` files.
+
+## Terminal client
+
+The `tenvyr` CLI checks the three readiness endpoints on the ports in the
+installation manifest. It attaches to a healthy stack or requests consent
+for a cold start. Restore any partial stack with its original credentials
+before retrying. See [Interactive Tenvyr CLI](tenvyr-cli.md).
 
 ## Local ports
 

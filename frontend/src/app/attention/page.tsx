@@ -57,16 +57,13 @@ export default function AttentionPage() {
   }, [load]);
 
   const handleWaitDecision = async (item: AttentionItemV1, approve: boolean) => {
-    if (!item.runId) return;
+    if (!item.runId || !item.executionId) return;
     setActing(item.attentionId);
     try {
-      const res = await tenvyrApi.resolveWait(item.runId, approve);
-      parseWorkbenchCommandResult(res.data);
-      setNotice({
-        type: "success",
-        message: approve ? "Approved and continued." : "Denied and halted.",
-      });
-      await load();
+      if (await tenvyrApi.decideCoordinatorWait(item.executionId, approve, (message) => window.confirm(message))) {
+        await load();
+        setNotice({ type: "success", message: "Coordinator decision recorded." });
+      }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
       setNotice({ type: "error", message });
@@ -187,12 +184,12 @@ export default function AttentionPage() {
         </div>
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 }}>
-        {item.kind === "HUMAN_APPROVAL_REQUIRED" && item.runId ? (
+        {item.kind === "HUMAN_APPROVAL_REQUIRED" && item.runId && item.executionId ? (
           <>
             <button
               type="button"
               className="btn btn-sm btn-success"
-              disabled={acting === item.attentionId}
+              disabled={acting !== null}
               onClick={() => void handleWaitDecision(item, true)}
             >
               <CheckCircle2 size={14} aria-hidden="true" /> Approve &amp; Continue
@@ -200,7 +197,7 @@ export default function AttentionPage() {
             <button
               type="button"
               className="btn btn-sm btn-danger"
-              disabled={acting === item.attentionId}
+              disabled={acting !== null}
               onClick={() => void handleWaitDecision(item, false)}
             >
               <XCircle size={14} aria-hidden="true" /> Deny
@@ -211,7 +208,7 @@ export default function AttentionPage() {
             <button
               type="button"
               className="btn btn-sm btn-outline-danger"
-              disabled={acting === item.attentionId}
+              disabled={acting !== null}
               onClick={() => void handleReleaseWorkspace(item)}
             >
               Safe Release

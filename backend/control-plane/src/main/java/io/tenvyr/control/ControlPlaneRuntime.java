@@ -24,6 +24,8 @@ public final class ControlPlaneRuntime implements AutoCloseable {
     private final ProviderDiscoveryService providers;
     private final WorkspaceExecutionService leases;
     private final ControlRoutes routes;
+    private final CodexAccounts accounts;
+    private final HarnessTools harness;
     private final AgentAdapter.Handlers handlers;
     private boolean started, closed;
 
@@ -38,7 +40,9 @@ public final class ControlPlaneRuntime implements AutoCloseable {
         RuntimeConnectionService connections = new RuntimeConnectionService(db);
         WorkspaceService workspaces = new WorkspaceService(db);
         this.leases = new WorkspaceExecutionService(db);
-        RuntimeCoordinationService coordination = new RuntimeCoordinationService(db, authority.plans, authority.budget, connections, leases);
+        this.harness = environment.containsKey("TENVYR_HARNESS_GRANT_SECRET")
+            ? new HarnessTools(db, transport, authority.policy, leases, environment) : null;
+        RuntimeCoordinationService coordination = new RuntimeCoordinationService(db, authority, connections, leases);
         RuntimeFacade runtimeFacade = new RuntimeFacade(connections, leases, coordination);
         this.executions = new ExecutionService(db, authority, runtimeFacade, transport, conditions);
         authority.bind(pipelines, executions, runtimeFacade, transport);
@@ -55,7 +59,8 @@ public final class ControlPlaneRuntime implements AutoCloseable {
         HandoffService handoffs = new HandoffService(db, executions, coordination, leases);
         this.providers = new ProviderDiscoveryService(connections, environment);
         WorkbenchCommandService commands = new WorkbenchCommandService(db, executions, coordination, authority.capsules, connections, workspaces, leases, handoffs, sources, providers, onboarding, environment);
-        this.routes = new ControlRoutes(pipelines, executions, engine, events, callbacks, connections, workspaces, onboarding, sources, providers, commands, new WorkbenchProjectionService(db, connections, authority.capsules, authority.delegation), new AttentionService(db));
+        this.accounts = new CodexAccounts(db, connections, environment);
+        this.routes = new ControlRoutes(pipelines, executions, engine, events, callbacks, connections, workspaces, onboarding, sources, providers, commands, new WorkbenchProjectionService(db, connections, authority.capsules, authority.delegation), new AttentionService(db), leases);
         this.handlers = engine;
     }
 
@@ -66,7 +71,8 @@ public final class ControlPlaneRuntime implements AutoCloseable {
     public AgentEventService events() { return events; }
 
     public void registerLegacyRoutes(Http http) {
-        routes.register(http);
+        routes.register(http, accounts);
+        if (harness != null) http.route("POST", "/internal/harness/tools", harness::handle);
     }
 
     public synchronized void startAfterMigrations() throws Exception {
@@ -88,7 +94,7 @@ public final class ControlPlaneRuntime implements AutoCloseable {
         if (closed) return;
         closed = true;
         Exception failure = null;
-        for (AutoCloseable resource : new AutoCloseable[]{recovery, adapters, providers}) {
+        for (AutoCloseable resource : new AutoCloseable[]{recovery, adapters, providers, accounts}) {
             if (resource != null) {
                 try {
                     resource.close();

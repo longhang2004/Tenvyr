@@ -18,6 +18,7 @@ import { tenvyrApi } from "../../lib/tenvyr-api/client.ts";
 import {
   MalformedResponseError,
   parseActiveAuthFlows,
+  parseConnectionTestReceipt,
   parseConnectionTestResult,
   parseProviderDiscovery,
   parseWorkbenchCommandResult,
@@ -33,6 +34,7 @@ import type {
 import { StatusBadge } from "../../components/shared/StatusBadge.tsx";
 import { LoadingSpinner } from "../../components/shared/LoadingSpinner.tsx";
 import { AdvancedConnectionForm } from "./AdvancedConnectionForm.tsx";
+import { CodexAccounts } from "./CodexAccounts.tsx";
 import { ModelSourcesTab } from "./ModelSourcesTab.tsx";
 import {
   OpenCodeConnectFlow,
@@ -219,17 +221,25 @@ export default function RuntimesPage() {
     loadData();
   };
 
-  const handleConnect = async (kind: RuntimeKind) => {
+  const handleConnect = async (kind: RuntimeKind, transport?: "app-server") => {
     setConnectingKind(kind);
     setNotice(null);
     try {
-      const res = await tenvyrApi.onboardRuntime(kind);
+      const res = await tenvyrApi.onboardRuntime(kind, undefined, transport);
       // P2 closure: the command envelope is nested under res.data.
-      const command = parseWorkbenchCommandResult<{ connectionId: string }>(res.data);
+      const command = parseWorkbenchCommandResult<{
+        connectionId: string;
+        test?: { receipt?: unknown };
+      }>(res.data);
       if (command.outcome === "executed" || command.outcome === "duplicate") {
+        const state = transport
+          ? parseConnectionTestReceipt(command.result?.test?.receipt).state
+          : undefined;
         setNotice({
-          type: "success",
-          message: `Runtime "${kind}" connected successfully (${command.result?.connectionId ?? `conn:${kind}`}).`,
+          type: state && state !== "AVAILABLE" ? "error" : "success",
+          message: state
+            ? `Codex App Server (${command.result?.connectionId}) · ${state}`
+            : `Runtime "${kind}" connected successfully (${command.result?.connectionId ?? `conn:${kind}`}).`,
         });
         await loadData();
       } else {
@@ -520,8 +530,9 @@ export default function RuntimesPage() {
                 {ONBOARDING_KINDS.map(({ kind, title, desc }) => {
                   const status = onboardingStatuses[kind];
                   const conn = connections.find(
-                    (c) => c.runtimeKind === kind && !c.revoked,
+                    (c) => c.runtimeKind === kind && !c.revoked && !c.codexTransport && !c.codexAccount,
                   );
+                  const server = connections.find((c) => c.codexTransport === "app-server" && !c.revoked && !c.codexAccount);
                   const isConnecting = connectingKind === kind;
                   const isTesting =
                     testingId === (conn?.connectionId || `conn:${kind}`);
@@ -943,7 +954,7 @@ export default function RuntimesPage() {
                                       try {
                                         const freshStatus = await tenvyrApi.getRuntimeOnboarding(kind);
                                         if (freshStatus?.status?.authReady) {
-                                          const existing = connections.find((c) => c.runtimeKind === kind && !c.revoked);
+                                          const existing = conn;
                                           if (existing) {
                                             await handleTest(existing.connectionId);
                                           }
@@ -997,6 +1008,28 @@ export default function RuntimesPage() {
                               {line}
                             </p>
                           ))}
+                        </div>
+                      )}
+
+                      {kind === "codex" && status?.detected && status.codexAppServerVersion && (
+                        <div>
+                          <p id="codex-app-server-help" style={{ fontSize: "0.8rem", marginBottom: "0.5rem" }}>
+                            Codex App Server uses your CLI login and checks for version {status.codexAppServerVersion}.
+                            Read-only turns are ephemeral by default. Enable resume when launching a team run with a workspace. Live target tests are unavailable.
+                          </p>
+                          {server ? (
+                            <span>App Server ({server.connectionId}) <StatusBadge status={server.status} /></span>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm"
+                              aria-describedby="codex-app-server-help"
+                              disabled={isConnecting}
+                              onClick={() => handleConnect(kind, "app-server")}
+                            >
+                              Connect Codex App Server
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -1071,6 +1104,8 @@ export default function RuntimesPage() {
               </div>
             )}
           </section>
+
+          <CodexAccounts cards={connections} onCards={setConnections} />
 
           {/* Active Connections Catalog */}
           <section
@@ -1154,7 +1189,7 @@ export default function RuntimesPage() {
                           <td>{c.name}</td>
                           <td>
                             <span className="badge badge-neutral">
-                              {c.runtimeKind}
+                              {c.codexTransport === "app-server" ? "Codex App Server" : c.runtimeKind}
                             </span>
                           </td>
                           <td>
@@ -1190,13 +1225,13 @@ export default function RuntimesPage() {
                                   >
                                     Test
                                   </button>
-                                  <button
+                                  {!c.codexAccount && <button
                                     type="button"
                                     onClick={() => openReviseForm(c)}
                                     className="btn btn-secondary btn-sm"
                                   >
                                     Revise
-                                  </button>
+                                  </button>}
                                   <button
                                     type="button"
                                     onClick={() => handleRevoke(c.connectionId)}

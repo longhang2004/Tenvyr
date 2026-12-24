@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,9 +14,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { tenvyrApi } from "../../../lib/tenvyr-api/client.ts";
-import { parseWorkbenchCommandResult } from "../../../lib/tenvyr-api/guards.ts";
+import { parseLaunchedExecution, parseWorkbenchCommandResult } from "../../../lib/tenvyr-api/guards.ts";
 import type {
   WorkbenchExecutionProjectionV1,
+  ExecutionEventSummary,
   CapsuleSummaryV1,
 } from "../../../lib/tenvyr-api/types.ts";
 import { StatusBadge } from "../../../components/shared/StatusBadge.tsx";
@@ -25,11 +26,31 @@ import { LoopTab } from "./LoopTab.tsx";
 import { EvidenceTab } from "./EvidenceTab.tsx";
 import { CapsuleTab } from "./CapsuleTab.tsx";
 import { EfficiencyTab } from "./EfficiencyTab.tsx";
+import { RunTimeline } from "./RunTimeline.tsx";
+
+function finished(view: WorkbenchExecutionProjectionV1) {
+  return ["COMPLETED", "FAILED", "CANCELLED"].includes(view.execution.status) &&
+    (!view.coordination || ["ACCEPTED", "FAILED", "CANCELLED", "LIMIT_REACHED"].includes(view.coordination.run.phase));
+}
 
 export default function RunDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const executionId = String(params.executionId || "");
+  return <RunDetail key={executionId} executionId={executionId} />;
+}
+
+function RunDetail({ executionId }: { executionId: string }) {
+  const router = useRouter();
+  const [reload, setReload] = useState(0);
+  const [disconnected, setDisconnected] = useState(false);
+  const [timelineError, setTimelineError] = useState(false);
+  const [events, setEvents] = useState<ExecutionEventSummary[]>([]);
+  const [partial, setPartial] = useState(false);
+  const [catchingUp, setCatchingUp] = useState(false);
+  const [goal, setGoal] = useState("");
+  const followUp = useRef<{ goal: string; key: string } | null>(null);
+  const cancelKey = useRef<string | null>(null);
+  const [cancelling, setCancelling] = useState(false);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
@@ -45,37 +66,52 @@ export default function RunDetailPage() {
     message: string;
   } | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!executionId) return;
-    try {
-      const data = await tenvyrApi.getWorkbenchExecution(executionId);
-      setProjection(data);
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      setNotice({
-        type: "error",
-        message: message || "Failed to load execution details",
-      });
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [executionId]);
-
+  const refresh = () => setReload((version) => version + 1);
+  const history = useRef<ExecutionEventSummary[]>([]);
   useEffect(() => {
-    loadData();
-    // Poll while running / non-terminal
-    const interval = setInterval(() => {
-      if (
-        projection?.execution?.status === "RUNNING" ||
-        projection?.coordination?.run?.phase === "WAITING_FOR_HUMAN" ||
-        !projection
-      ) {
-        loadData();
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let delay = 3000;
+    let wasRunning = false;
+    const poll = async () => {
+      try {
+        const view = await tenvyrApi.getWorkbenchExecution(executionId);
+        if (stopped) return;
+        setProjection(view);
+        const terminal = finished(view);
+        const justFinished = wasRunning && terminal;
+        wasRunning = !terminal;
+        if (terminal) setCancelling(false);
+        setLoading(false);
+        setRefreshing(false);
+        setDisconnected(false);
+        const page = await tenvyrApi.readTimeline(executionId, history.current).catch(() => null);
+        if (stopped) return;
+        setTimelineError(!page);
+        if (page) {
+          history.current = page.events;
+          setEvents(page.events);
+          setCatchingUp(page.more);
+          if (page.truncated || page.gap) setPartial(true);
+        }
+        // A cancelled execution can precede the host's turn/completed.
+        const interrupt = view.execution.status === "CANCELLED" &&
+          view.codexSessions?.some(({ state }) => state === "RUNNING" || state === "SUBMITTING");
+        if (page && !page.more && !page.gap && terminal && !justFinished && !interrupt) return;
+        delay = page ? 3000 : Math.min(delay * 2, 30_000);
+        timer = setTimeout(poll, page && (page.more || page.gap || justFinished) ? 250 : delay);
+      } catch {
+        if (stopped) return;
+        setDisconnected(true);
+        setLoading(false);
+        setRefreshing(false);
+        timer = setTimeout(poll, delay);
+        delay = Math.min(delay * 2, 30_000);
       }
-    }, 3000);
-    return () => clearInterval(interval);
-  }, [loadData, projection]);
+    };
+    void poll();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [executionId, reload]);
 
   const loadCapsuleData = async () => {
     try {
@@ -100,27 +136,15 @@ export default function RunDetailPage() {
   };
 
   const handleApproveWait = async (approve: boolean) => {
-    const runId = projection?.coordination?.run?.runId;
-    if (!runId) return;
+    if (!projection?.coordination) return;
 
     setActing(approve ? "approve" : "deny");
     setNotice(null);
     try {
-      const res = await tenvyrApi.resolveWait(runId, approve);
-      const command = parseWorkbenchCommandResult(res.data);
-      if (command.outcome === "executed" || command.outcome === "duplicate") {
-        setNotice({
-          type: "success",
-          message: approve
-            ? "Decision approved. Resuming loop…"
-            : "Decision denied. Terminating loop…",
-        });
-        await loadData();
-      } else {
-        setNotice({
-          type: "error",
-          message: command.error?.message || "Failed to resolve approval",
-        });
+      if (await tenvyrApi.decideCoordinatorWait(
+        executionId, approve, (message) => window.confirm(message), projection.coordination.run,
+      )) {
+        setNotice({ type: "success", message: "Coordinator decision recorded." });
       }
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : String(err);
@@ -129,6 +153,7 @@ export default function RunDetailPage() {
         message: message || "Approval request failed",
       });
     } finally {
+      refresh();
       setActing(null);
     }
   };
@@ -136,7 +161,7 @@ export default function RunDetailPage() {
   const handleCancel = async () => {
     if (
       !window.confirm(
-        "Cancel this execution? All in-flight worker processes will be terminated.",
+        "Cancel this execution? Tenvyr requests an interrupt for active Codex turns and stops worker processes if needed.",
       )
     ) {
       return;
@@ -144,11 +169,12 @@ export default function RunDetailPage() {
     setActing("cancel");
     setNotice(null);
     try {
-      const res = await tenvyrApi.cancelWorkbenchExecution(executionId);
-      const command = parseWorkbenchCommandResult(res.data);
-      if (command.outcome === "executed" || command.outcome === "duplicate") {
-        setNotice({ type: "info", message: "Cancellation signal recorded." });
-        await loadData();
+      cancelKey.current ??= crypto.randomUUID();
+      const res = await tenvyrApi.cancelWorkbenchExecution(executionId, cancelKey.current);
+      const command = parseWorkbenchCommandResult<{ executionId: string }>(res.data);
+      if (command.outcome !== "rejected" && command.action === "cancel-execution" &&
+          command.idempotencyKey === cancelKey.current && command.result?.executionId === executionId) {
+        setCancelling(true);
       } else {
         setNotice({
           type: "error",
@@ -159,6 +185,7 @@ export default function RunDetailPage() {
       const message = err instanceof Error ? err.message : String(err);
       setNotice({ type: "error", message: message || "Cancel failed" });
     } finally {
+      refresh();
       setActing(null);
     }
   };
@@ -168,16 +195,16 @@ export default function RunDetailPage() {
     setNotice(null);
     try {
       const res = await tenvyrApi.replayWorkbenchExecution(executionId);
-      const command = parseWorkbenchCommandResult<{ executionId: string }>(res.data);
+      const command = parseWorkbenchCommandResult<{ targetExecutionId: string }>(res.data);
       if (
         (command.outcome === "executed" || command.outcome === "duplicate") &&
-        command.result?.executionId
+        command.result?.targetExecutionId
       ) {
         setNotice({
           type: "success",
           message: "Replay created. Navigating to new execution…",
         });
-        router.push(`/runs/${encodeURIComponent(command.result.executionId)}`);
+        router.push(`/runs/${encodeURIComponent(command.result.targetExecutionId)}`);
       } else {
         setNotice({
           type: "error",
@@ -221,16 +248,35 @@ export default function RunDetailPage() {
     runtimeDurationMs: null,
     truncated: false,
   };
-  const isTerminal = ["COMPLETED", "FAILED", "CANCELLED"].includes(
-    execution?.status ?? "",
-  );
+  const isTerminal = projection && finished(projection);
   const isWaitingHuman = run?.phase === "WAITING_FOR_HUMAN";
+
+  const sendFollowUp = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const text = goal.trim();
+    if (text === "/new") return router.push("/runs/new");
+    if (!isTerminal || !run?.config || !text || text.length > 4096 || acting || disconnected) return;
+    setActing("continue");
+    setNotice(null);
+    if (followUp.current?.goal !== text) followUp.current = { goal: text, key: crypto.randomUUID() };
+    const { key } = followUp.current;
+    try {
+      const res = await tenvyrApi.continueWorkbenchExecution(executionId, {
+        config: run.config, followUpGoal: text, idempotencyKey: key,
+      });
+      const child = parseLaunchedExecution(res.data, key, executionId);
+      router.push(`/runs/${encodeURIComponent(child)}`);
+    } catch (error) {
+      setNotice({ type: "error", message: error instanceof Error ? error.message : "Follow-up failed" });
+      setActing(null);
+    }
+  };
 
   // Parse Goal Preview
   let goalText = execution?.goal?.preview || "";
   try {
     const parsed = JSON.parse(goalText);
-    if (parsed && typeof parsed.goal === "string") {
+    if (!run?.config && parsed && typeof parsed.goal === "string") {
       goalText = parsed.goal;
     }
   } catch {
@@ -285,16 +331,22 @@ export default function RunDetailPage() {
               maxWidth: "700px",
             }}
           >
-            {goalText}
+            {goalText}{execution?.goal?.truncated && "… (truncated)"}
           </p>
+          {projection?.sourceExecutionId && (
+            <p>Source <Link href={`/runs/${encodeURIComponent(projection.sourceExecutionId)}`}>
+              {projection.sourceExecutionId}
+            </Link> → Destination <code>{executionId}</code></p>
+          )}
         </div>
 
-        <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+          <Link className="btn btn-secondary btn-sm" href="/runs/new">/new · New run</Link>
           <button
             type="button"
             onClick={() => {
               setRefreshing(true);
-              loadData();
+              refresh();
             }}
             className="btn btn-secondary btn-sm"
             disabled={refreshing}
@@ -308,15 +360,15 @@ export default function RunDetailPage() {
             <span>Refresh</span>
           </button>
 
-          {!isTerminal && (
+          {projection && !isTerminal && (
             <button
               type="button"
               onClick={handleCancel}
-              disabled={acting === "cancel"}
+              disabled={acting !== null || disconnected || cancelling}
               className="btn btn-danger btn-sm"
             >
               <StopCircle size={14} />
-              <span>Cancel Execution</span>
+              <span>{cancelling ? "Awaiting cancellation…" : "Cancel Execution"}</span>
             </button>
           )}
 
@@ -324,7 +376,7 @@ export default function RunDetailPage() {
             <button
               type="button"
               onClick={handleReplay}
-              disabled={acting === "replay"}
+              disabled={acting !== null || disconnected}
               className="btn btn-primary btn-sm"
               title="Replay creates a NEW execution from initial configuration"
             >
@@ -338,7 +390,7 @@ export default function RunDetailPage() {
           {/* PP1 Slice C: continue this terminal run with another runtime —
               a NEW execution whose bounded HandoffBundle is the initial
               context (source runtime/model identity never rewritten). */}
-          {isTerminal && (
+          {isTerminal && run && (
             <Link
               href={`/runs/new?continueFrom=${encodeURIComponent(executionId)}`}
               className="btn btn-secondary btn-sm"
@@ -351,8 +403,39 @@ export default function RunDetailPage() {
         </div>
       </div>
 
+      {disconnected && (
+        <p role="alert" className="notice notice-warning">
+          Cannot refresh this execution. Reconnecting automatically. Displayed state may be stale.
+        </p>
+      )}
+
+      {!!projection?.quotaPaused?.length && (
+        <p role="status" className="notice notice-warning">
+          Run paused for quota on {projection.quotaPaused.join(", ")}. After the limit resets,
+          refresh the account on <Link href="/runtimes#codex-accounts">Runtimes</Link> to resume eligible work.
+        </p>
+      )}
+
+      {!!projection?.codexSessions?.length && (
+        <section className="card" aria-label="Codex sessions">
+          <h2 className="card-title">Codex sessions</h2>
+          {projection.codexSessions.map((session, index) => (
+            <p key={index}>
+              {session.role} · {session.state} · Reference expires{" "}
+              <time dateTime={session.expiresAt}>{new Date(session.expiresAt).toLocaleString()}</time>
+            </p>
+          ))}
+          {projection.codexSessions.some((session) => session.reviewRequired) && (
+            <p className="notice notice-warning" role="alert">
+              Review required. Inspect the uncertain turn in Codex before starting
+              a fresh run. Tenvyr will never replay it automatically.
+            </p>
+          )}
+        </section>
+      )}
+
       {notice && (
-        <div className={`notice notice-${notice.type}`}>
+        <div role="status" className={`notice notice-${notice.type}`}>
           {notice.type === "success" ? (
             <CheckCircle2 size={16} />
           ) : notice.type === "error" ? (
@@ -362,6 +445,29 @@ export default function RunDetailPage() {
           )}
           <div>{notice.message}</div>
         </div>
+      )}
+
+      {run && (
+        <form className="card" onSubmit={sendFollowUp}>
+          <div className="card-header">
+            <label className="card-title" htmlFor="follow-up">Follow up with this team</label>
+            <button type="submit" className="btn btn-primary btn-sm"
+              disabled={!isTerminal || !run.config || !goal.trim() || acting !== null || disconnected}>
+              {acting === "continue" ? "Sending…" : goal.trim() === "/new" ? "New run" : "Send follow-up"}
+            </button>
+          </div>
+          <textarea id="follow-up" rows={2} className="form-textarea" maxLength={4096} style={{ width: "100%" }}
+            value={goal} onChange={(event) => setGoal(event.target.value)}
+            disabled={!isTerminal || !run.config || acting !== null || disconnected}
+            placeholder={!isTerminal ? "Wait for this run to finish before sending another goal."
+              : run.config ? "What should the team do next?" : "Choose another runtime team to continue."} />
+          {isTerminal && run.config && (
+            <small>
+              Source <code>{executionId}</code> · A new run inherits the team, limits and preserved work.
+              Provider sessions stay separate. Type /new to start independently.
+            </small>
+          )}
+        </form>
       )}
 
       {/* Human Approval Required Attention Panel */}
@@ -385,7 +491,7 @@ export default function RunDetailPage() {
                   fontWeight: 700,
                 }}
               >
-                Human Approval Required
+                Coordinator decision required · Iteration {run.currentIterationNumber}
               </h2>
               <p
                 style={{
@@ -394,8 +500,7 @@ export default function RunDetailPage() {
                   marginTop: "0.15rem",
                 }}
               >
-                The supervised loop has paused. The Verifier requested human
-                authorization before proceeding.
+                This decision only controls the supervised loop. Tool and policy approvals are separate.
               </p>
             </div>
           </div>
@@ -421,7 +526,7 @@ export default function RunDetailPage() {
             <button
               type="button"
               onClick={() => handleApproveWait(true)}
-              disabled={acting !== null}
+              disabled={acting !== null || disconnected || cancelling || !run.waitReason}
               className="btn btn-success"
               style={{ padding: "0.5rem 1.5rem" }}
             >
@@ -431,7 +536,7 @@ export default function RunDetailPage() {
             <button
               type="button"
               onClick={() => handleApproveWait(false)}
-              disabled={acting !== null}
+              disabled={acting !== null || disconnected || cancelling || !run.waitReason}
               className="btn btn-danger"
               style={{ padding: "0.5rem 1.5rem" }}
             >
@@ -624,11 +729,15 @@ export default function RunDetailPage() {
         </div>
       )}
 
+      {projection && <RunTimeline view={projection} events={events}
+        partial={partial} catchingUp={catchingUp} unavailable={timelineError} />}
+
       {/* Tabs */}
       <div
         style={{
           borderBottom: "1px solid var(--border-color)",
           display: "flex",
+          flexWrap: "wrap",
           gap: "1.5rem",
         }}
       >

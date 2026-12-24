@@ -18,6 +18,11 @@ public final class PolicyDomain {
         return Json.object("version",n.get("version"),"hash",Json.hash(Json.object("version",n.get("version"),"rules",normalized)),"rules",rules);
     }
     public static ObjectNode dispatch(String id,String e,String s,int attempt,String agent,String executor) { return proposal(id,"dispatch",Json.object("executionId",string(Json.value(e),255,false),"logicalStepId",string(Json.value(s),255,false),"attemptNumber",attempt),Json.object("agent",string(Json.value(agent),255,false),"executor",string(Json.value(executor),255,false))); }
+    public static ObjectNode executorAction(String id,JsonNode invocation,String executor,String actionHash) {
+        return proposal(id,"executor_action",Json.object("executionId",invocation.get("executionId"),
+            "logicalStepId",invocation.get("stepExecutionId"),"attemptNumber",invocation.get("attempt")),
+            Json.object("agent",invocation.at("/target/agent"),"executor",executor,"actionHash",actionHash));
+    }
     public static ObjectNode planPatch(String id,String execution) { return proposal(id,"plan_patch",Json.object("executionId",string(Json.value(execution),255,false)),null); }
     public static ObjectNode delegation(String id,String execution,String agent) { return proposal(id,"delegate",Json.object("executionId",string(Json.value(execution),255,false)),Json.object("agent",string(Json.value(agent),255,false))); }
     private static ObjectNode proposal(String id,String type,ObjectNode scope,ObjectNode target) { string(Json.value(id),64,false); ObjectNode p=Json.object("proposalId",id,"actionType",type,"scope",scope); if(target!=null)p.set("target",target); String hash=Json.hash(p); p.put("hash",hash);p.put("createdAt",Instant.now().toString());return p; }

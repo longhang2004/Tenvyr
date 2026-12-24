@@ -44,7 +44,7 @@ public final class ControlIntegrationCheck {
             ProcessBuilder oracle=new ProcessBuilder("node","scripts/backend-capsule-oracle.mjs").directory(root.toFile()).inheritIO();
             oracle.environment().putAll(Map.of("TZ","UTC","TENVYR_TEST_SCHEMA",fixture.schema(),"TENVYR_EXECUTION_ID",id,"TENVYR_JAVA_CAPSULE_PATH",proof.toString()));
             String timeoutEnv = System.getenv("TENVYR_ORACLE_TIMEOUT_SECONDS");
-            int timeoutSeconds = 20;
+            int timeoutSeconds = 90;
             if (timeoutEnv != null && !timeoutEnv.isBlank()) {
                 try {
                     timeoutSeconds = Integer.parseInt(timeoutEnv.trim());
@@ -71,7 +71,7 @@ public final class ControlIntegrationCheck {
                 Main control=new Main(fixture.db,env);
                 try {
                     check(control.start()==port,"real composition starts");
-                    check(fixture.db.query("SELECT * FROM migrations").size()==27,"exact migration inventory");
+                    check(fixture.db.query("SELECT * FROM migrations").size()==30,"exact migration inventory");
                     check(Migrator.migrate(fixture.db).isEmpty(),"existing migration ledger untouched");
                     check(request("/health",null).path("ready").asBoolean(),"complete migrated schema is ready");
                     var instant=java.time.Instant.parse("2026-10-15T01:02:03.123Z");

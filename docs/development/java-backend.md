@@ -4,16 +4,19 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-11-17
+last_verified: 2026-12-24
 sources:
   - backend/pom.xml
   - backend/Dockerfile
   - backend/control-plane/src/main/java/io/tenvyr/control/Main.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/ControlPlaneRuntime.java
+  - backend/review-api/src/test/java/io/tenvyr/review/ReviewSchemaIT.java
   - backend/platform/src/main/java/io/tenvyr/platform/Http.java
   - backend/platform/src/main/java/io/tenvyr/platform/Json.java
   - backend/platform/src/main/java/io/tenvyr/platform/Db.java
   - scripts/backend-build.sh
   - scripts/backend-checks.sh
+  - docker-compose.yml
   - scripts/java-backend.sh
   - .github/workflows/release-ci.yml
 ---
@@ -55,7 +58,10 @@ wildcard or empty allow-lists fail at startup. Gateway's separate Socket.IO
 origin policy retains loopback browser origins by default.
 
 Readiness verifies every expected migration name and timestamp in the current
-schema, rather than accepting any nonempty ledger. JDBC reads and writes use UTC
+schema. The core ledger has 30 entries through `HarnessToolCalls1722270029000`.
+The review service migrates its own schema with Flyway. Its integration test
+checks that startup preserves all core migration identities in order.
+JDBC reads and writes use UTC
 and expose JavaScript-compatible millisecond timestamps. The retained
 self-hosted containers use UTC; an existing deployment's timestamp convention
 must be checked before cutover.
@@ -97,11 +103,13 @@ ctest --test-dir sdks/cpp-worker/build --output-on-failure
 Run against disposable PostgreSQL and Kafka. Database names must contain
 `test`, `scratch`, or `disposable`; schema fixtures clean up their own state.
 The operations suite separately creates its own isolated Docker deployment and
-refuses to target production resources.
+refuses to target production resources. The example below uses the host
+listener of this repository's Compose broker. For a standalone broker,
+set `TEST_KAFKA_BROKERS` to the listener it advertises to the test host.
 
 ```sh
 TEST_DATABASE_URL=postgres://postgres:postgres@127.0.0.1:5432/tenvyr_backend_test \
-TEST_KAFKA_BROKERS=127.0.0.1:9092 \
+TEST_KAFKA_BROKERS=127.0.0.1:29092 \
 TENVYR_PYTHON_EXECUTABLE=/tmp/tenvyr-sdk-venv/bin/python \
   sh scripts/backend-checks.sh --integration
 ```

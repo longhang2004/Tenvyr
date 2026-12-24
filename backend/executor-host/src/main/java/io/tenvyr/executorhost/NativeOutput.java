@@ -14,9 +14,17 @@ public final class NativeOutput {
         if(!outcome.kind().equals("succeeded"))return switch(outcome.kind()){
             case "failed"->failure("PROCESS_FAILED",outcome.stderr().isEmpty()?"Process exited with code "+outcome.exitCode():tail(outcome.stderr(),1024),false);
             case "spawn_failed"->failure("SPAWN_FAILED",outcome.message(),false);
-            case "killed"->failure("shutdown".equals(outcome.trigger())?"SHUTDOWN":"DEADLINE","Process group "+outcome.finalSignal()+" after "+outcome.trigger(),true);
+            case "rpc_failed"->failure("CODEX_APP_SERVER",outcome.message(),false);
+            case "quota_paused"->failure("CODEX_QUOTA_PAUSED",outcome.message(),false);
+            case "killed"->failure(switch(outcome.trigger()){
+                case "shutdown" -> "SHUTDOWN";
+                case "operator_cancel" -> "CANCELLED";
+                default -> "DEADLINE";
+            }, (outcome.finalSignal()==null?"Codex interrupt requested":"Process group "+outcome.finalSignal())
+                    +" after "+outcome.trigger(), !CodexAppServer.matches(profile));
             case "output_limit"->failure("OUTPUT_LIMIT",outcome.stream()+" exceeded the configured byte bound for agent \""+profile.agent()+"\"",false);
             default->throw new IllegalArgumentException("Unknown process outcome");};
+        if(CodexAppServer.matches(profile))return finalPayload(outcome.stdout());
         if(!profile.structuredResult())return success(Json.object("exitCode",outcome.exitCode(),"stdout",outcome.stdout()));
         String raw=outcome.stdout().trim();if(raw.isEmpty())return failure("INVALID_STRUCTURED_RESULT","Runtime exited 0 but produced empty stdout",false);
         try{String kind=profile.runtimeKind()==null?"generic-cli":profile.runtimeKind();return switch(kind){case "codex"->stream(raw,true);case "opencode"->stream(raw,false);case "claude"->claude(raw);default->success(Json.parse(raw));};}catch(RuntimeException e){return failure("INVALID_STRUCTURED_RESULT","Native runtime output is not valid structured JSON",false);}

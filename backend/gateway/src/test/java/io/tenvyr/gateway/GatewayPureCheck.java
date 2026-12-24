@@ -43,8 +43,10 @@ public final class GatewayPureCheck {
             check(Json.parse(routes.directories("link").body()).path("currentPath").asText().equals(root.resolve("link").toString()),"stat follows requested symlink, preserves lexical path");
             check(routes.directories("file").status()==400&&routes.directories("missing").status()==400,"filesystem errors");
             check(Json.parse(routes.directories("/").body()).path("parentPath").isNull(),"root has no parent");
-            check(GatewayRoutes.ROUTES.size()==46,"all 46 forwarded routes plus root/health/workbench/webhook and filesystem");
-            check(new HashSet<>(GatewayRoutes.ROUTES.stream().map(r->r.method()+" "+r.pattern()).toList()).size()==46,"distinct route contract");
+            check(GatewayRoutes.ROUTES.size()==51,"all 51 forwarded routes plus root/health/workbench/webhook and filesystem");
+            check(new HashSet<>(GatewayRoutes.ROUTES.stream().map(r->r.method()+" "+r.pattern()).toList()).size()==51,"distinct route contract");
+            check(GatewayRoutes.ROUTES.stream().anyMatch(r->r.method().equals("POST")&&r.pattern().equals("/api/workbench/commands/executions/:executionId/continue")),"continuation command is routable");
+            check(GatewayRoutes.ROUTES.stream().anyMatch(r->r.method().equals("GET")&&r.pattern().equals("/api/workbench/executions/:executionId/diff")),"bounded diff projection is routable");
             check(routes.handle("GET","/workbench",Map.of(),"").body().toLowerCase(Locale.ROOT).contains("<!doctype html>"),"real workbench resource");
             check(routes.handle("GET","/health",Map.of(),"").status()==200,"health route");
             check(routes.handle("POST","/api/pipelines",Map.of(),"null").status()==400,"Express strict JSON body parity");

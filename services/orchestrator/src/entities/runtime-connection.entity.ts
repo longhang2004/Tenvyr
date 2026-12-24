@@ -53,6 +53,9 @@ export class RuntimeConnectionEntity {
   @Column({ type: "varchar", length: 128, nullable: true })
   statusTestedVersion: string;
 
+  @Column({ type: "jsonb", nullable: true, select: false })
+  codexAccount?: Record<string, unknown> | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

@@ -21,6 +21,7 @@ an API, operations, or architecture source of truth. Start with the
 
 ## Records
 
+- [Phase 2 plan](plans/multi-agent-orchestrator/PHASE_2.md), [browser and CLI verification](plans/multi-agent-orchestrator/PHASE_2_REPORT.md) and [original CLI proposal](plans/interactive-cli/PLAN.md)
 - [Spring Review Portfolio completed plan](plans/spring-review-portfolio/README.md)
 - [Java/Go backend migration closure and original handoff](plans/backend-language-migration/CONTINUE.md)
 

@@ -1,0 +1,3 @@
+[
+  "\n      ALTER TABLE \"runtime_connections\"\n        ADD COLUMN IF NOT EXISTS \"codexAccount\" jsonb\n    "
+]
