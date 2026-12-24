@@ -18,11 +18,11 @@ sources:
 
 # Phase 3 · Harness and tool calling
 
-**3A and the read-only 3B tools are implemented locally.** The 3C approval
+**3A and the read-only 3B tools are implemented.** The 3C approval
 gate is required before enabling effects. This is the [orchestrator roadmap](PLAN.md)
 after [Phase 2](../../../archive/plans/multi-agent-orchestrator/PHASE_2_REPORT.md).
-Allow 15–25 developer days for one developer. Re-estimate after the lease and
-approval tests in 3B. Check the [ledger](../../../reference/implementation-status.json)
+Allow 15–25 developer days for one developer across Phase 3. Re-estimate after
+the approval tests in 3C. Check the [ledger](../../../reference/implementation-status.json)
 for the actual release boundary.
 
 A user should be able to choose a Tenvyr-managed model, ask it to inspect a

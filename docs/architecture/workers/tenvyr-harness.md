@@ -213,8 +213,9 @@ that text.
 | Scope | Bounds |
 | --- | --- |
 | Admission | One active invocation, eight queued. The earlier of `deadlineAt` and 120 seconds from handler start bounds the loop. |
-| Step | 32 KiB serialized input, 8 KiB goal, 32 files, 8 KiB per JSON-encoded file value, 256 UTF-8 bytes per name. |
-| Tool | 128 ASCII characters per ID, 2 KiB encoded arguments, one nonblank argument value up to 256 UTF-8 bytes. |
+| Standalone step | 32 KiB serialized input, 8 KiB goal, 32 files, 8 KiB per JSON-encoded file value, 256 UTF-8 bytes per name. |
+| Leased step | 8 KiB goal and 16 KiB serialized `taskInput`. |
+| Tool | 128 ASCII characters per ID. Encoded arguments are capped at 2 KiB, or 16 KiB for `preview_patch`. Standalone tools take one nonblank value up to 256 UTF-8 bytes. See [leased checkout tools](#leased-checkout-tools) for workspace arguments. |
 | Model | Eight turns including the final answer, at most seven tools. 64 KiB per request or response, 256 KiB cumulative requests and 16 KiB final text. |
 
 Successful tool calls emit `harness.tool` progress with turn, tool name

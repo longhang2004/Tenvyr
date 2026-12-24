@@ -4,11 +4,13 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-23
+last_verified: 2026-12-24
 sources:
   - backend/pom.xml
   - backend/Dockerfile
   - backend/control-plane/src/main/java/io/tenvyr/control/Main.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/ControlPlaneRuntime.java
+  - backend/review-api/src/test/java/io/tenvyr/review/ReviewSchemaIT.java
   - backend/platform/src/main/java/io/tenvyr/platform/Http.java
   - backend/platform/src/main/java/io/tenvyr/platform/Json.java
   - backend/platform/src/main/java/io/tenvyr/platform/Db.java
@@ -56,7 +58,10 @@ wildcard or empty allow-lists fail at startup. Gateway's separate Socket.IO
 origin policy retains loopback browser origins by default.
 
 Readiness verifies every expected migration name and timestamp in the current
-schema, rather than accepting any nonempty ledger. JDBC reads and writes use UTC
+schema. The core ledger has 30 entries through `HarnessToolCalls1722270029000`.
+The review service migrates its own schema with Flyway. Its integration test
+checks that startup preserves all core migration identities in order.
+JDBC reads and writes use UTC
 and expose JavaScript-compatible millisecond timestamps. The retained
 self-hosted containers use UTC; an existing deployment's timestamp convention
 must be checked before cutover.
@@ -73,8 +78,11 @@ JavaScript `Date` values: non-null attempt terminal dates contribute `{}` to the
 hash, while the wire DTO still contains ISO dates. The capsule oracle calls the
 original production services against the same PostgreSQL rows and compares the
 entire DTO/hash, connections, execution summaries/projection, and Attention.
-Worker deliveries are drained first so the two captures observe settled rows. Node is a comparison tool here, not a backend dependency
-behind the Java service.
+Dynamic coordination countdowns are verified at a common observation time using
+each projection's `serverTime`, proving identical underlying loop deadlines and
+expiry clamping even when inter-snapshot startup latency exceeds 5s. Worker
+deliveries are drained first so the two captures observe settled rows. Node is a
+comparison tool here, not a backend dependency behind the Java service.
 
 ## Real acceptance checks
 
@@ -110,7 +118,8 @@ The runner forwards the required engine integration flag and fails on missing
 checks. Its gates include real HTTP security; original TypeORM versus Java up/
 down schema and ledger comparison; engine authority; composition and restart;
 coordinator/operator commands; all four public SDK processes; gateway protocol
-tests and actual Socket.IO v4 clients; Kafka agent delivery/offsets; Worker
+tests and actual Socket.IO v4 clients (with Engine.IO heartbeat ping/pong
+handled across event deliveries); Kafka agent delivery/offsets; Worker
 HTTP/stress/shutdown; native host HTTP/process execution; and Docker maintenance.
 Unavailable infrastructure is a failed gate, never a skipped success.
 
