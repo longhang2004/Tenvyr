@@ -4,8 +4,16 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-22
+last_verified: 2026-12-29
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/authority/ContextDomain.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/engine/ResultInboxService.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java
+  - backend/worker/src/main/java/io/tenvyr/worker/Harness.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java
+  - scripts/backend-checks.sh
+  - docs/reference/efficiency-baseline-v1.json
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexSession.java
   - services/orchestrator/src/domain/context-bundle.ts
   - services/orchestrator/src/executors/context-projection-cache.ts
@@ -30,6 +38,58 @@ Was the runtime session fresh/reused/resumed?
 Did the runtime/provider report any cache/token usage?
 How long did execution take?
 ```
+
+## Phase 4A workload
+
+The [redacted sample](../../reference/efficiency-baseline-v1.json) covers three
+accepted tasks, nine applied attempts and seven model requests. The peer uses
+scripted usage reports. Request sizes, signed callbacks, approval decisions,
+Git changes and attempt durations come from the running system. These token
+figures exercise accounting only. They cannot establish provider savings.
+
+Run on Linux with Git, Java 17+, Maven, Go 1.23+, pnpm and a disposable
+PostgreSQL database whose name includes `test`, `scratch` or `disposable`.
+Set `TEST_DATABASE_URL` as in the [backend guide](../../development/java-backend.md#real-acceptance-checks).
+The command creates and drops its own schema and uses loopback HTTP.
+
+```sh
+pnpm backend:build
+pnpm --silent backend:baseline > baseline.json
+```
+
+All scenarios use the same pinned fixture commit, provider, model and
+connection revision in the report header. The revision hashes the HTTP
+profile with its ephemeral port set to zero, model ID and enabled tools.
+This agent uses a local HTTP profile without a saved provider account.
+Every task must reach `ACCEPTED` and pass its evidence check.
+
+| Scenario | Required evidence |
+| --- | --- |
+| REPEAT | Two distinct tool calls return the pinned line. |
+| EDIT | The requested patch has no effect before approval. The worktree contains the exact reviewed edit and the source stays unchanged. |
+| HANDOFF | The verifier receives the successful worker's line count through the bounded iteration context. |
+
+The report counts a single applied result per invocation. It excludes
+unapplied attempts and counts duplicate rows separately. HTTP redeliveries
+already deduplicated by the inbox do not produce another row. The planner
+and verifier are deterministic callbacks with no model calls. Durations
+cover 9/9 attempts from dispatch to result application, including the wait
+for approval. The per-turn `requestBytes` array measures UTF-8 HTTP bodies.
+Timing varies across runs.
+
+Token coverage uses the three model attempts as its denominator. Input,
+output and cache reads each cover 3/3. Writes cover 2/3. A missing counter
+on any turn leaves that total `null`. Reported zero counts toward coverage.
+The peer reports inclusive input. Cache share divides reads by positive
+input. Uncached input per accepted task divides input minus reads, including
+work on rejected tasks, by the positive accepted count. Missing or incompatible
+input and reads invalidate both ratios. The report omits prompt text, file
+contents, IDs of individual invocations, workspace paths and credentials.
+
+`pnpm backend:test` checks missing evidence, redelivery, rejection and zero
+denominators. `pnpm backend:integration` also runs the leased workload.
+For live comparisons, collect new paired cold and warm runs with the same
+provider, model and connection revision.
 
 ## ContextBundle identity (Deliverable A)
 

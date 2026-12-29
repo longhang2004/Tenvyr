@@ -150,26 +150,30 @@ public final class HarnessCheck {
                     "Only names and goal sent to model");
                 check(request.at("/tools/0/function/name").asText().equals("read_file"), "Stable tool order");
                 return call("find", "search", "{\"query\":\"秘密\"}").set("usage",
-                    Json.object("prompt_tokens", 2, "completion_tokens", 1));
+                    Json.object("prompt_tokens", 2, "completion_tokens", 1,
+                        "prompt_tokens_details", Json.object("cached_tokens", 0, "cache_write_tokens", 2)));
             }
             check(last.path("role").asText().equals("tool"), "Result isolated in tool role");
             JsonNode result = Json.parse(last.get("content").asText());
             if (turn == 2) {
                 check(last.get("tool_call_id").asText().equals("find")
                     && result.path("paths").equals(Json.array("src/a.txt")), "Literal search returns matching names");
-                return READ.deepCopy().set("usage", Json.object("prompt_tokens", 5));
+                return READ.deepCopy().set("usage", Json.object("prompt_tokens", 5,
+                    "prompt_tokens_details", Json.object("cache_write_tokens", 0)));
             }
             check(turn == 3 && last.get("tool_call_id").asText().equals("read1")
                 && DATA.equals(result.path("text").asText()), "Exact file data and call ID");
             return reply("stop", Json.object("content", "{\"usage\":{\"inputTokens\":999}}"))
-                .set("usage", Json.object("prompt_tokens", 7, "completion_tokens", 2, "total_tokens", 9));
+                .set("usage", Json.object("prompt_tokens", 7, "completion_tokens", 2, "total_tokens", 9,
+                    "prompt_tokens_details", Json.object("cached_tokens", 1, "cache_write_tokens", 3)));
         }, TOOLS);
         JsonNode done = WorkerCheck.execute(root, config, (ctx, ignored) -> {
             ctx.invocation.put("requestedModelId", "local").set("metadata", Json.object("sensitive", "secret-token"));
             return harness.execute(ctx, INPUT);
         });
         check(turns.get() == 3 && done.path("status").asText().equals("succeeded")
-            && done.at("/usage/inputTokens").asInt() == 14 && done.path("usage").size() == 1
+            && done.at("/usage/inputTokens").asInt() == 14 && done.at("/usage/cacheWriteTokens").asInt() == 5
+            && done.path("usage").size() == 2
             && done.at("/metadata/toolCalls").asInt() == 2, "Only complete measured counters survive " + done);
 
         Harness noModel = new Harness("local", unexpected, TOOLS);

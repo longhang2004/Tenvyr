@@ -309,9 +309,13 @@ that text.
 Successful tool calls emit `harness.tool` progress with turn, tool name
 and result byte count. The final signed result includes model ID, turn and
 tool counts. Each reported usage field is summed independently across all
-turns from `prompt_tokens`, `completion_tokens`, `total_tokens` and
-`prompt_tokens_details.cached_tokens`. A missing or invalid counter makes
-that total unknown. Failed attempts have no usage breakdown.
+turns from `prompt_tokens`, `completion_tokens`, `total_tokens`,
+`prompt_tokens_details.cached_tokens` and the optional
+`prompt_tokens_details.cache_write_tokens` extension. Reads map to
+`cachedInputTokens` and writes to `cacheWriteTokens`. A missing or invalid
+counter makes that total unknown. Failed attempts have no usage breakdown.
+The [Phase 4A workload](../executors/invocation-efficiency.md#phase-4a-workload)
+checks the signed reports against the persisted attempts.
 
 Worker cancellation and timeouts abort the local HTTP exchange. The v1
 submission protocol has no general remote interrupt channel. The engine
