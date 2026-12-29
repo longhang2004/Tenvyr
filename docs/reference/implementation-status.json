@@ -1684,6 +1684,8 @@
       "status": "implemented",
       "sources": [
         "backend/control-plane/src/main",
+        "scripts/backend-checks.sh",
+        "backend/worker/src/main/java/io/tenvyr/worker/Harness.java",
         "services/orchestrator/src/domain/context-bundle.ts",
         "services/orchestrator/src/executors/context-projection-cache.ts",
         "services/orchestrator/src/domain/context-snapshot.ts",
@@ -1702,6 +1704,9 @@
       "tests": [
         "backend/control-plane/src/test/java/io/tenvyr/control/engine/EngineIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/ControlIntegrationCheck.java",
+        "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java",
+        "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
+        "backend/worker/src/test/java/io/tenvyr/worker/HarnessCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/RuntimeIntegrationCheck.java",
         "services/orchestrator/src/domain/context-bundle.spec.ts",
         "services/orchestrator/src/executors/context-projection-cache.spec.ts",
@@ -1711,9 +1716,11 @@
         "frontend/src/lib/tenvyr-api/client.test.mjs"
       ],
       "docs": [
-        "docs/architecture/executors/invocation-efficiency.md"
+        "docs/architecture/executors/invocation-efficiency.md",
+        "docs/architecture/workers/tenvyr-harness.md"
       ],
       "limitations": [
+        "The Phase 4A loopback workload uses scripted token reports. Live cache savings require separate provider measurements.",
         "Projection cache is process-local and disposable; restart starts empty (PostgreSQL attempts + Capsule remain the durable record)",
         "Artifact resolution still executes per claim (resolved references are a load-bearing fingerprint input)",
         "Workspace dirty CONTENT is not hashed (dirty flag participates; no production path projects file bytes into the envelope)",
@@ -1729,6 +1736,9 @@
         "checks": [
           "backend/control-plane/src/test/java/io/tenvyr/control/engine/EngineIntegrationCheck.java",
           "backend/control-plane/src/test/java/io/tenvyr/control/ControlIntegrationCheck.java",
+          "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java",
+          "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
+          "backend/worker/src/test/java/io/tenvyr/worker/HarnessCheck.java",
           "backend/control-plane/src/test/java/io/tenvyr/control/RuntimeIntegrationCheck.java"
         ],
         "verification": "real integration and cutover gates; latest published tree verified by required CI"

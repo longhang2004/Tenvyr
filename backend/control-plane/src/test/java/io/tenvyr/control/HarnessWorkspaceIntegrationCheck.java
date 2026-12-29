@@ -19,14 +19,14 @@ import static io.tenvyr.platform.Json.*;
 
 /** Real dispatch, isolated checkout, signed results, crash recovery and persisted tool identities. */
 public final class HarnessWorkspaceIntegrationCheck {
-    private static final String AGENT="tenvyr-harness", TOOLS="read_file,search,diff,preview_patch,apply_patch,check_patch,delegate,mcp_lookup";
-    private static final String FILE="notes with spaces.txt", ORIGINAL="alpha\n", EDITED="alpha\nbeta\n";
+    static final String AGENT="tenvyr-harness", TOOLS="read_file,search,diff,preview_patch,apply_patch,check_patch,delegate,mcp_lookup";
+    static final String FILE="notes with spaces.txt", ORIGINAL="alpha\n", EDITED="alpha\nbeta\n";
     private static final HttpClient client=HttpClient.newHttpClient();
     private static final CountDownLatch read=new CountDownLatch(1), resume=new CountDownLatch(1);
     private static final AtomicInteger turns=new AtomicInteger();
     private static final AtomicReference<Throwable> modelError=new AtomicReference<>();
 
-    private static void expect(boolean ok,String why){if(!ok)throw new AssertionError(why);}
+    static void expect(boolean ok,String why){if(!ok)throw new AssertionError(why);}
 
     private static volatile String scenario;
 
@@ -92,7 +92,7 @@ public final class HarnessWorkspaceIntegrationCheck {
         return parse(response.body());
     }
 
-    private static ObjectNode profile(int workerPort) {
+    static ObjectNode profile(int workerPort) {
         return object("kind","http","submitUrl","http://127.0.0.1:"+workerPort+"/v1/runs",
             "outboundAuthentication",object("type","bearer","tokenEnv","TOKEN"),
             "callbackAuthentication",object("keyId","key","secretEnv","SECRET"),"requestTimeoutMs",3000,"maxResponseBytes",65536);
@@ -106,7 +106,7 @@ public final class HarnessWorkspaceIntegrationCheck {
             "action","ACCEPT","reason","verified","evidenceRefs",array());
     }
 
-    private static void approval(Db db,ObjectNode command,String mode)throws Exception {
+    static String approval(Db db,ObjectNode command,String mode)throws Exception {
         scenario=mode;
         JsonNode receipt=api("/workbench/commands/start-team-run",command.deepCopy().put("executionIsolation","git-worktree")
             .put("idempotencyKey","gate-"+mode)).path("result");
@@ -172,16 +172,19 @@ public final class HarnessWorkspaceIntegrationCheck {
                 """),"Charge only the child's signed token report");
         }
         expect(!db.exists("SELECT 1 FROM budget_reservations WHERE status='ACTIVE' AND \"actionRef\" LIKE 'harness:%'"),"Turns settled");
+        return execution;
     }
 
     public static void main(String[] args)throws Exception {
+        var baseline=List.of(args).contains("--baseline") ? new EfficiencyBaselineCheck() : null;
         Path mcp=Files.createTempFile("mcp-peer-",".py");
         Path repo=Files.createTempDirectory("harness project ").toRealPath();
         HttpServer peer=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         peer.createContext("/v1/chat/completions",exchange->{
             try(exchange) {
-                JsonNode request=parse(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
-                byte[] bytes=stringify(model(request)).getBytes(StandardCharsets.UTF_8);
+                byte[] body=exchange.getRequestBody().readAllBytes();
+                JsonNode request=parse(new String(body,StandardCharsets.UTF_8));
+                byte[] bytes=stringify(baseline==null ? model(request) : baseline.reply(request,body.length)).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type","application/json");
                 exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
             } catch(Throwable e){modelError.set(e);read.countDown();}
@@ -189,7 +192,7 @@ public final class HarnessWorkspaceIntegrationCheck {
         peer.start();
         try(IntegrationDatabase fixture=new IntegrationDatabase()){
             Db db=fixture.db;
-            git(repo,"init","--initial-branch=main");
+            git(repo,"init","--initial-branch=main","--object-format=sha1");
             Files.writeString(repo.resolve(FILE),ORIGINAL);
             git(repo,"add",FILE);git(repo,"-c","user.name=Tenvyr","-c","user.email=test@example.invalid","commit","-m","base");
             Path nested=Files.createDirectory(repo.resolve("nested"));
@@ -199,9 +202,12 @@ public final class HarnessWorkspaceIntegrationCheck {
             config.agentName="*";config.bearerToken="token";config.callbackKeys=Map.of("key","secret");
             config.allowInsecureHttp=true;config.allowedOrigins=List.of(origin);
             var workerEnv=Map.of("TENVYR_WORKER_TOKEN","token","TENVYR_CALLBACK_KEY_ID","key","TENVYR_CALLBACK_SECRET","secret",
-                "TENVYR_CALLBACK_ORIGIN",origin,"TENVYR_ALLOW_INSECURE_HTTP","true","TENVYR_HARNESS_MODEL","local",
+                "TENVYR_CALLBACK_ORIGIN",origin,"TENVYR_ALLOW_INSECURE_HTTP","true","TENVYR_HARNESS_MODEL",baseline==null?"local":EfficiencyBaselineCheck.MODEL,
                 "TENVYR_HARNESS_MODEL_PORT",Integer.toString(peer.getAddress().getPort()),"TENVYR_HARNESS_WORKSPACE_TOOLS",TOOLS);
-            try(Worker roles=new Worker(config,HarnessWorkspaceIntegrationCheck::coordinator);Worker worker=Harness.worker(workerEnv)){
+            try(Worker roles=new Worker(config,(ctx,input)->{
+                if (baseline!=null && "verifier".equals(ctx.invocation.at("/target/agent").asText())) baseline.verify(input);
+                return coordinator(ctx,input);
+            });Worker worker=Harness.worker(workerEnv)){
                 int other=roles.start("127.0.0.1",0).getPort();
                 var mapping=object("planner",profile(other),"verifier",profile(other),AGENT,profile(worker.start("127.0.0.1",0).getPort()));
                 var env=new HashMap<>(Map.of("ORCHESTRATOR_PORT",Integer.toString(port),"HTTP_AGENT_ALLOW_INSECURE","true",
@@ -219,6 +225,10 @@ public final class HarnessWorkspaceIntegrationCheck {
                         "maxIterations",1,"maxWorkersPerIteration",1,"maxTotalWorkers",1,"loopDeadlineMs",120000);
                     ObjectNode command=object("idempotencyKey","leased","name","team","goal","inspect checkout",
                         "executionIsolation","git-worktree","workspace",object("workspaceId",ws.at("/result/workspaceId")),"config",team);
+                    if (baseline!=null) {
+                        baseline.measure(db,command,repo);
+                        return;
+                    }
                     JsonNode receipt=api("/workbench/commands/start-team-run",command);
                     String runId=receipt.at("/result/runId").asText();
                     if(!read.await(16,TimeUnit.SECONDS))throw new AssertionError("Tool never returned: "+db.query("SELECT status,error FROM step_attempts")+" "+db.query("SELECT status,decision FROM harness_tool_calls"));

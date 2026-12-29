@@ -129,7 +129,9 @@ public final class Harness implements Worker.Agent {
             add(usage, turn, "inputTokens", counters.path("prompt_tokens"));
             add(usage, turn, "outputTokens", counters.path("completion_tokens"));
             add(usage, turn, "totalTokens", counters.path("total_tokens"));
-            add(usage, turn, "cachedInputTokens", counters.path("prompt_tokens_details").path("cached_tokens"));
+            JsonNode details = counters.path("prompt_tokens_details");
+            add(usage, turn, "cachedInputTokens", details.path("cached_tokens"));
+            add(usage, turn, "cacheWriteTokens", details.path("cache_write_tokens"));
             String finish = choice.path("finish_reason").asText();
             JsonNode calls = message.path("tool_calls");
             if ("stop".equals(finish)) {

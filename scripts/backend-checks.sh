@@ -2,7 +2,7 @@
 set -eu
 TENVYR_SCRIPT_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 TENVYR_CHECK_MODE=${1:-pure}
-case "$TENVYR_CHECK_MODE" in pure|--integration) ;; *) echo 'usage: backend-checks.sh [pure|--integration]' >&2; exit 2 ;; esac
+case "$TENVYR_CHECK_MODE" in pure|--baseline|--integration) ;; *) echo 'usage: backend-checks.sh [pure|--baseline|--integration]' >&2; exit 2 ;; esac
 cd "$TENVYR_SCRIPT_ROOT"
 TENVYR_CHECK_COUNT=0
 run_check() {
@@ -15,7 +15,19 @@ run_check() {
   "${TENVYR_JAVA_EXECUTABLE:-java}" -ea -cp "backend/$TENVYR_CHECK_MODULE/target/test-classes:backend/$TENVYR_CHECK_MODULE/target/classes:backend/$TENVYR_CHECK_MODULE/target/dependency/*:backend/worker/target/classes:backend/agents/target/classes:backend/executor-host/target/classes" "$TENVYR_CHECK_CLASS" "$TENVYR_SCRIPT_ROOT" "$@"
   TENVYR_CHECK_COUNT=$((TENVYR_CHECK_COUNT + 1))
 }
+run_baseline() {
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
+    GIT_AUTHOR_NAME=Tenvyr GIT_COMMITTER_NAME=Tenvyr \
+    GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_EMAIL=test@example.invalid \
+    GIT_AUTHOR_DATE=2025-01-01T00:00:00Z GIT_COMMITTER_DATE=2025-01-01T00:00:00Z \
+    run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck --baseline
+}
+if [ "$TENVYR_CHECK_MODE" = --baseline ]; then
+  run_baseline
+  exit 0
+fi
 run_check platform io.tenvyr.platform.FoundationCheck
+run_check control-plane io.tenvyr.control.EfficiencyBaselineCheck
 run_check control-plane io.tenvyr.control.ControlCheck
 run_check control-plane io.tenvyr.control.engine.EngineCheck
 run_check control-plane io.tenvyr.control.runtime.RuntimeCheck
@@ -41,6 +53,7 @@ if [ "$TENVYR_CHECK_MODE" = --integration ]; then
   run_check control-plane io.tenvyr.control.HarnessIntegrationCheck
   run_check control-plane io.tenvyr.control.runtime.HarnessMcpCheck
   run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck
+  run_baseline >/dev/null
   run_check gateway io.tenvyr.gateway.GatewayCheck
   node scripts/backend-socketio-check.mjs
   run_check agents io.tenvyr.agents.AgentIntegrationCheck

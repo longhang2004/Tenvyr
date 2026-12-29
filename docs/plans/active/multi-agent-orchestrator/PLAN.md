@@ -17,7 +17,9 @@ sources:
 **Phases 1–3 are complete for local use.** See the
 [Phase 3 verification report](../../../archive/plans/multi-agent-orchestrator/PHASE_3_REPORT.md)
 for the approved tool profiles and Docker build limitation. Live subscription
-validation remains an optional separate check. Phases 4–5 are proposals.
+validation remains an optional separate check. Phase 4A has a
+[reproducible baseline](../../../architecture/executors/invocation-efficiency.md#phase-4a-workload).
+Phases 4B–4D and 5 remain planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -208,9 +210,9 @@ prompt construction. Use `ContextDomain`, `WorkbenchProjectionService` and
 `frontend/src/app/runs/[executionId]/EfficiencyTab.tsx`. Follow the provider's
 [prompt caching guide](https://developers.openai.com/api/docs/guides/prompt-caching).
 
-1. **Measure, 2–3 days.** Freeze a small workload covering repeated turns,
-   edits and handoffs. Record model, role, reported tokens, cache reads/writes,
-   request duration and accepted tasks. Track reporting coverage separately.
+1. **Measure, completed locally.** Run `pnpm --silent backend:baseline` for
+   the [frozen workload](../../../reference/efficiency-baseline-v1.json).
+   Scripted reports verify accounting. Live comparisons remain part of 4D.
 2. **Prompt layout, 3–4 days.** Order stable instructions and tool definitions
    deterministically. Append changing goals, diffs and tool results last.
    Exclude request IDs and timestamps from reusable prefixes. Preserve the
