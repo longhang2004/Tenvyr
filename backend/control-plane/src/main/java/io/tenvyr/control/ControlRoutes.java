@@ -67,6 +67,7 @@ public final class ControlRoutes {
         http.route("POST","/workbench/commands/onboard-runtime",mapped(r->Http.json(201,commands.onboardRuntime(object(r.body()))),"command"));
         http.route("POST","/workbench/commands/create-workspace",mapped(r->Http.json(201,commands.createWorkspace(object(r.body()))),"command"));
         http.route("GET","/workbench/commands/team-templates",r->Http.json(200,Json.object("templates",commands.teamTemplates())));
+        http.route("POST","/workbench/commands/decide-tool",mapped(r->Http.json(201,commands.decideTool(object(r.body()))),"command"));
         http.route("POST","/workbench/commands/waits/:runId",mapped(r->Http.json(201,commands.resolveWait(with(r,"runId"))),"command"));
         http.route("POST","/workbench/commands/executions/:executionId/cancel",mapped(r->Http.json(201,commands.cancelExecution(with(r,"executionId"))),"command"));
         http.route("POST","/workbench/commands/executions/:executionId/replay",mapped(r->Http.json(201,commands.replayExecution(with(r,"executionId"))),"command"));

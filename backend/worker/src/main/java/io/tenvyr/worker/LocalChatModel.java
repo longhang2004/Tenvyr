@@ -29,12 +29,16 @@ final class LocalChatModel implements Harness.Model {
     }
 
     static JsonNode send(HttpRequest post, Cancellation signal, Instant deadline) throws Exception {
+        return send(post,signal,deadline,false);
+    }
+
+    static JsonNode send(HttpRequest post, Cancellation signal, Instant deadline, boolean poll) throws Exception {
         ByteBuffer body = ByteBuffer.allocate(65_536);
         CompletableFuture<Void> rejected = new CompletableFuture<>();
         Harness.checkActive(signal, deadline);
         CompletableFuture<HttpResponse<Void>> pending = CLIENT.sendAsync(post, headers -> {
             String type = headers.headers().firstValue("Content-Type").orElse("").split(";", 2)[0].trim();
-            if (headers.statusCode() != 200 || !"application/json".equalsIgnoreCase(type)) rejected.complete(null);
+            if ((headers.statusCode() != 200 && !(poll && headers.statusCode()==202)) || !"application/json".equalsIgnoreCase(type)) rejected.complete(null);
             return HttpResponse.BodySubscribers.ofByteArrayConsumer(chunk -> chunk.ifPresent(bytes -> {
                 if (bytes.length > body.remaining()) rejected.complete(null);
                 else body.put(bytes);
@@ -48,8 +52,17 @@ final class LocalChatModel implements Harness.Model {
             JsonNode reply = Harness.STRICT_JSON.readTree(StandardCharsets.UTF_8.newDecoder().decode(body.flip()).toString());
             if (reply == null || reply.isMissingNode()) throw new IOException();
             Harness.checkActive(signal, deadline);
+            if (pending.join().statusCode()==202) {
+                if (!Json.object("status","pending").equals(reply)) throw new IOException();
+                return null;
+            }
             return reply;
-        } catch (ExecutionException | IOException e) {
+        } catch (ExecutionException disconnected) {
+            Harness.checkActive(signal,deadline);
+            if (!rejected.isDone() && disconnected.getCause() instanceof IOException)
+                throw new java.net.ConnectException("Local transport interrupted");
+            throw new IOException("Invalid local model response");
+        } catch (IOException e) {
             Harness.checkActive(signal, deadline);
             throw new IOException("Invalid local model response");
         } finally {

@@ -39,6 +39,34 @@ export default function RunDetailPage() {
   return <RunDetail key={executionId} executionId={executionId} />;
 }
 
+function ToolPreview({ preview }: { preview: Record<string, unknown> }) {
+  const { path, startLine, removed, added } = preview;
+  const style: React.CSSProperties = {
+    maxHeight: 320, overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+    background: "var(--bg-app)", color: "var(--text-primary)", padding: 12, borderRadius: "var(--radius-md)",
+  };
+  const raw = <pre style={style}>{JSON.stringify(preview, null, 2)}</pre>;
+  if (typeof path !== "string" || typeof startLine !== "number" ||
+      typeof removed !== "string" || typeof added !== "string") return raw;
+
+  const lines = (text: string, prefix: string) => text.split(/(?<=\n)/).filter(Boolean)
+    .map(line => prefix + " " + line.replaceAll("\r", "\\r") + (line.endsWith("\n") ? "" : "\n\\ No newline at end of file\n"))
+    .join("");
+  return (
+    <>
+      <div><code>{path}</code> · From line {startLine}</div>
+      <pre aria-label="Proposed changes" style={style}>
+        <span style={{ color: "#fca5a5" }}>{lines(removed, "-")}</span>
+        <span style={{ color: "#86efac" }}>{lines(added, "+")}</span>
+      </pre>
+      <details>
+        <summary>Exact preview and file hashes</summary>
+        {raw}
+      </details>
+    </>
+  );
+}
+
 function RunDetail({ executionId }: { executionId: string }) {
   const router = useRouter();
   const [reload, setReload] = useState(0);
@@ -132,6 +160,19 @@ function RunDetail({ executionId }: { executionId: string }) {
     setActiveTab(tab);
     if (tab === "capsule" && !capsule) {
       loadCapsuleData();
+    }
+  };
+
+  const handleTool = async (proposalId: string, hash: string, approve: boolean) => {
+    setActing(proposalId);
+    try {
+      await tenvyrApi.decideTool(proposalId, hash, approve);
+      setNotice({ type: "success", message: approve ? "Tool approved. Waiting for execution." : "Tool denied." });
+    } catch {
+      setNotice({ type: "error", message: "Decision unconfirmed. Check the refreshed request before retrying." });
+    } finally {
+      refresh();
+      setActing(null);
     }
   };
 
@@ -469,6 +510,30 @@ function RunDetail({ executionId }: { executionId: string }) {
           )}
         </form>
       )}
+
+      {projection?.pendingTools?.map((item) => (
+        <section key={item.proposalId} className="notice notice-warning"
+          style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10, overflowWrap: "anywhere" }}>
+          <h2>Review {item.tool}</h2>
+          <div>{item.actor} · {item.role} · Lease <code>{item.workspaceExecutionId}</code></div>
+          <div>
+            Expires {new Date(item.expiresAt).toLocaleString()} · Budget limits {item.budget
+              ? Object.entries(item.budget).map(([unit, amount]) => `${amount.toLocaleString()} ${unit.replaceAll("_", " ")}`).join(" · ")
+              : "unreported"}
+          </div>
+          <ToolPreview preview={item.preview} />
+          <div>Action hash <code>{item.actionHash}</code></div>
+          <div style={{ display: "flex", gap: 8 }}>
+            {[false, true].map((approve) => (
+              <button key={String(approve)} className={approve ? "btn btn-primary" : "btn btn-secondary"}
+                disabled={acting !== null || disconnected || isTerminal || Date.parse(item.expiresAt) <= Date.now()}
+                onClick={() => handleTool(item.proposalId, item.actionHash, approve)}>
+                {approve ? "Approve once" : "Deny"}
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
 
       {/* Human Approval Required Attention Panel */}
       {isWaitingHuman && (

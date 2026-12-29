@@ -32,6 +32,7 @@ export class Conversation {
   #poller = null;
   #lastKey = null;
   #lastPhase = null;
+  #lastTools = "";
   #cursor = null;
   #seenEvents = new Set();
   #eventCounts = new Map();
@@ -100,6 +101,11 @@ export class Conversation {
           this.say(described.line);
           for (const attempt of describeAttempts(projection).slice(0, 3)) this.say(attempt);
         }
+        const toolKey = projection.pendingTools?.map(item => item.actionHash).join(",") ?? "";
+        if (toolKey !== this.#lastTools) {
+          this.#lastTools = toolKey;
+          this.#showTools(projection);
+        }
         const phase = projection?.coordination?.run?.phase ?? null;
         if (phase && phase !== this.#lastPhase) {
           this.#lastPhase = phase;
@@ -166,7 +172,8 @@ export class Conversation {
     if (line) this.say(line.line);
     const workspaceLine = describeWorkspace(projection);
     if (workspaceLine) this.say(workspaceLine);
-    this.say("tools       unknown · no trusted tool summary on this surface");
+    if (!projection.pendingTools?.length) this.say("tools       unknown · no trusted tool summary on this surface");
+    this.#showTools(projection);
     for (const decision of describeDecisions(projection)) this.say(decision);
     for (const attempt of describeAttempts(projection)) this.say(attempt);
     if (projection?.approvals?.pending > 0) {
@@ -188,6 +195,27 @@ export class Conversation {
 
   #runId(projection) {
     return projection?.coordination?.run?.runId ?? null;
+  }
+
+  #showTools(projection) {
+    for (const tool of projection.pendingTools ?? []) {
+      this.say(`tool        ${tool.tool} · ${tool.actor} (${tool.role}) · lease ${tool.workspaceExecutionId}`);
+      this.say(`expires     ${tool.expiresAt} · budget ${JSON.stringify(tool.budget ?? "unreported")}`);
+      const preview = JSON.stringify(tool.preview);
+      for (let i = 0; i < preview.length; i += 2000) this.say(`preview     ${preview.slice(i, i + 2000)}`);
+      this.say(`/allow-tool ${tool.actionHash} or /deny-tool ${tool.actionHash}`);
+    }
+  }
+
+  async decideTool(hash, approve) {
+    const projection = await this.#client.getExecution(this.executionId);
+    const tool = projection.pendingTools?.find(item => item.actionHash === hash);
+    if (!tool || !/^[a-f0-9]{64}$/.test(hash)) {
+      this.say("No matching pending tool. Review /status.");
+      return;
+    }
+    const receipt = await this.#client.decideTool(tool.proposalId, hash, approve);
+    this.say(`tool        ${receipt.result.status}`);
   }
 
   async approve(approve) {
@@ -292,6 +320,9 @@ export class Conversation {
           if (!this.executionId && command !== "/help") { this.say("Enter a new goal first."); continue; }
           if (command === "/status") await this.status();
           else if (command === "/diff") await this.diff();
+          else if (/^\/(allow|deny)-tool /.test(command)) {
+            await this.decideTool(command.split(" ")[1], command.startsWith("/allow-tool "));
+          }
           else if (command === "/approve") await this.approve(true);
           else if (command === "/deny") await this.approve(false);
           else if (command === "/cancel") await this.cancel();

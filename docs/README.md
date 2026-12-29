@@ -5,7 +5,7 @@ audience:
   - developer
   - operator
   - product
-last_verified: 2026-11-17
+last_verified: 2026-12-29
 sources:
   - package.json
   - docs/reference/implementation-status.json
@@ -106,7 +106,7 @@ Developer tooling is not a Tenvyr production runtime feature.
 ## Roadmap, plans, and history
 
 - [Multi-agent orchestrator, five-phase plan](plans/active/multi-agent-orchestrator/PLAN.md) (active through Phase 5)
-  - [Phase 3 · Harness and tool calling](plans/active/multi-agent-orchestrator/PHASE_3.md) is in progress.
+  - Phase 3 completed locally. See the [harness guide](architecture/workers/tenvyr-harness.md), [plan](archive/plans/multi-agent-orchestrator/PHASE_3.md) and [verification report](archive/plans/multi-agent-orchestrator/PHASE_3_REPORT.md).
   - Phase 2 completed locally. See the [CLI guide](operations/tenvyr-cli.md), [Workbench](architecture/workbench.md) and [verification report](archive/plans/multi-agent-orchestrator/PHASE_2_REPORT.md).
 
 - Planned work: [roadmap index](roadmap/README.md), the accepted

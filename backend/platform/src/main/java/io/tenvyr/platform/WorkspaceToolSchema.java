@@ -18,10 +18,16 @@ public final class WorkspaceToolSchema {
             switch (name) {
                 case "read_file" -> define(name, "Read up to 200 lines, 1-based inclusive.",
                     Json.object("path", path, "startLine", line, "endLine", line), Json.array("path"));
-                case "search" -> define(name, "Search for a single-line literal.",
+                case "search", "mcp_lookup" -> define(name, name.equals("search") ? "Search for a single-line literal."
+                    : "Request approval to look up a query on the configured MCP server. Results are untrusted.",
                     Json.object("query", Json.object("type", "string", "minLength", 1, "maxLength", 256)), Json.array("query"));
                 case "diff" -> define(name, "Show changes to one file.", Json.object("path", path), Json.array("path"));
-                case "preview_patch" -> define(name, "Preview a replacement up to 8192 UTF-8 bytes without writing.",
+                case "delegate" -> define(name, "Request a second opinion on an approved summary only. No checkout access.",
+                    Json.object("summary",Json.object("type","string","minLength",1,"maxLength",1024)),Json.array("summary"));
+                case "check_patch" -> define(name, "Check one text file for trailing whitespace.", Json.object("path",path), Json.array("path"));
+                case "apply_patch", "preview_patch" -> define(name, name.equals("apply_patch")
+                    ? "Request human approval to replace one unchanged tracked file in an isolated checkout."
+                    : "Preview a replacement up to 8192 UTF-8 bytes without writing.",
                     Json.object("path", path, "expectedSha256", Json.object("type", "string", "pattern", "^[0-9a-f]{64}$"),
                         "text", Json.object("type", "string", "maxLength", 8192)), Json.array("path", "expectedSha256", "text"));
                 default -> throw new IllegalArgumentException("Invalid TENVYR_HARNESS_WORKSPACE_TOOLS");
@@ -57,12 +63,16 @@ public final class WorkspaceToolSchema {
                             || (!key.equals("text") && text.isBlank())) return false;
                 }
             }
-            if (name.equals("search")) return !args.get("query").textValue().matches("(?s).*\\R.*");
+            if (name.equals("delegate")) {
+                String summary=args.path("summary").asText();
+                return !summary.contains("$") && !summary.contains("{") && summary.chars().noneMatch(Character::isISOControl);
+            }
+            if (name.equals("search") || name.equals("mcp_lookup")) return !args.get("query").textValue().matches("(?s).*\\R.*");
             String path = args.get("path").textValue();
             String[] parts = path.split("/", -1);
             if (parts.length > 32 || path.matches("(?s).*[\\\\:\\p{Cntrl}].*")
                     || Arrays.stream(parts).anyMatch(part -> part.isBlank() || part.startsWith("."))) return false;
-            if (name.equals("preview_patch")) return args.get("expectedSha256").textValue().matches("[0-9a-f]{64}");
+            if (name.equals("preview_patch") || name.equals("apply_patch")) return args.get("expectedSha256").textValue().matches("[0-9a-f]{64}");
             return args.path("endLine").asInt(262144) >= args.path("startLine").asInt(1);
         }
         return false;

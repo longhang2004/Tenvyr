@@ -4,4 +4,4 @@ package main
 
 import "io"
 
-func workspaceRead(io.Reader, io.Writer) bool { return false }
+func workspaceRequest(io.Reader, io.Writer, bool) bool { return false }

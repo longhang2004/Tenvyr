@@ -15,6 +15,18 @@ public final class RuntimeCoordinationService {
     public RuntimeCoordinationService(Db db,AuthorityServices authority,RuntimeConnectionService connections,WorkspaceExecutionService workspaces){this.db=db;this.authority=authority;this.connections=connections;this.workspaces=workspaces;}
     public ObjectNode startRun(String execution,JsonNode config,Instant deadline,JsonNode workspace,JsonNode evidence){return db.transaction(tx->startRun(tx,execution,config,deadline,workspace,evidence));}
     public ObjectNode startRun(Db tx,String execution,JsonNode raw,Instant deadline,JsonNode workspace,JsonNode evidence){ObjectNode config=Coordination.parseConfig(raw);assertRoles(tx,config);if(tx.one("SELECT id FROM executions WHERE id=? FOR UPDATE",execution)==null)throw fail("RUN_NOT_FOUND","Execution missing");ObjectNode existing=tx.one("SELECT * FROM coordination_runs WHERE \"executionId\"=?",execution);if(existing!=null)return existing;return tx.insert("coordination_runs",Json.object("executionId",execution,"config",config,"workspace",workspace,"acceptanceEvidence",evidence,"phase","PLANNING","currentIterationNumber",0,"cumulativeWorkers",0,"loopDeadlineAt",deadline.toString(),"version",1));}
+    // A delegated summary consumes one of the frozen worker slots. It cannot
+    // create another team or inherit the parent's checkout or runtime login.
+    static boolean reserveSummaryWorker(Db tx,JsonNode active) {
+        return tx.execute("""
+            UPDATE coordination_runs r SET "cumulativeWorkers"="cumulativeWorkers"+1,version=version+1
+            FROM coordination_iterations i WHERE r.id=? AND r.phase='WORKING' AND r."activeIterationId"=i.id
+              AND (r.config->>'delegationDepthMax')::int>=1
+              AND r."cumulativeWorkers"<(r.config->>'maxTotalWorkers')::int
+              AND jsonb_array_length(i."workerManifest")<(r.config->>'maxWorkersPerIteration')::int
+              AND NOT EXISTS (SELECT 1 FROM delegation_requests d WHERE d."parentExecutionId"=r."executionId")
+            """,active.get("run"))==1;
+    }
     public ObjectNode createNextIteration(String run){return db.transaction(tx->createNextIteration(tx,run));}
     public ObjectNode createNextIteration(Db tx,String run){ObjectNode row=lock(tx,run);if(Coordination.TERMINAL.contains(Json.text(row,"phase")))throw fail("RUN_NOT_FOUND","Run terminal");return next(tx,row);}
     private ObjectNode next(Db tx,ObjectNode run){int number=Json.integer(run,"currentIterationNumber",0)+1;ObjectNode iteration=tx.insert("coordination_iterations",Json.object("coordinationRunId",run.get("id"),"iterationNumber",number,"workerManifest",Json.array()));run.put("currentIterationNumber",number);run.set("activeIterationId",iteration.get("id"));save(tx,run);return iteration;}

@@ -116,7 +116,7 @@ public final class GatewayRoutes {
         routes.add(new Route("GET","/api/workbench/executions",List.of("page"),false,true));
         routes.add(new Route("GET","/api/workbench/commands/audit",List.of("action"),false,true));
         add(routes,"POST","workbench/codex/accounts/start","workbench/codex/accounts/refresh","workbench/codex/accounts/cancel");
-        add(routes,"POST","workbench/commands/onboard-runtime","workbench/commands/create-workspace","workbench/commands/start-team-run","workbench/commands/waits/:runId","workbench/commands/executions/:executionId/cancel","workbench/commands/executions/:executionId/replay","workbench/commands/executions/:executionId/continue","workbench/commands/compare","workbench/commands/workspaces/:workspaceExecutionId/release","connections/:connectionId/test","connections/:connectionId/revoke");
+        add(routes,"POST","workbench/commands/onboard-runtime","workbench/commands/create-workspace","workbench/commands/start-team-run","workbench/commands/decide-tool","workbench/commands/waits/:runId","workbench/commands/executions/:executionId/cancel","workbench/commands/executions/:executionId/replay","workbench/commands/executions/:executionId/continue","workbench/commands/compare","workbench/commands/workspaces/:workspaceExecutionId/release","connections/:connectionId/test","connections/:connectionId/revoke");
         add(routes,"GET","pipelines","executions");add(routes,"POST","executions");
         routes.add(new Route("GET","/api/pipelines/:id",List.of(),false,false));routes.add(new Route("GET","/api/executions/:id",List.of(),false,false));
         routes.add(new Route("GET","/api/executions/:id/events",List.of("stepAttemptId","type","limit","afterReceivedAt","afterId"),false,false));

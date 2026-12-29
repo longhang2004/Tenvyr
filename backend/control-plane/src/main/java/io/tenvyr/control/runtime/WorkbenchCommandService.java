@@ -92,6 +92,19 @@ public final class WorkbenchCommandService {
         }
         ObjectNode iteration=coordination.createNextIteration(tx,Json.text(run,"id"));ObjectNode result=Json.object("executionId",execution.get("id"),"runId",run.get("id"),"iterationNumber",iteration.get("iterationNumber"));if(frozen!=null)result.set("workspace",frozen.get("path"));if(lease!=null)result.set("executionWorkspace",Json.object("workspaceExecutionId",lease.get("id"),"mode",lease.get("mode"),"path",lease.get("executionPath"),"baseHeadSha",lease.get("baseHeadSha")));return result;});}
     public static JsonNode parseAcceptanceEvidence(JsonNode input){if(input==null||input.isNull())return Json.value(null);ObjectNode source=RuntimeConnectionService.object(input,"acceptanceEvidence",Set.of("testCommand","buildCommand","lintCommand","typecheckCommand","requiredArtifacts")),out=Json.object();for(String key:List.of("testCommand","buildCommand","lintCommand","typecheckCommand"))if(source.hasNonNull(key)){JsonNode value=source.get(key);if(!value.isTextual()||value.asText().isEmpty()||value.asText().length()>1024)throw new RuntimeFailure("ACCEPTANCE_EVIDENCE_INVALID","Acceptance command exceeds bound");out.set(key,value);}if(source.hasNonNull("requiredArtifacts")){JsonNode artifacts=source.get("requiredArtifacts");if(!artifacts.isArray()||artifacts.size()>16)throw new RuntimeFailure("ACCEPTANCE_EVIDENCE_INVALID","Acceptance artifact list exceeds bound");ArrayNode list=Json.array();for(JsonNode item:artifacts){if(!item.isTextual())throw new RuntimeFailure("ACCEPTANCE_EVIDENCE_INVALID","Acceptance artifact must be text");list.add(HandoffService.truncate(item.asText(),255));}out.set("requiredArtifacts",list);}return out.isEmpty()?Json.value(null):out;}
+    public ObjectNode decideTool(JsonNode input) {
+        String id=Json.text(input,"proposalId"),hash=Json.text(input,"actionHash");
+        if (id==null || !id.matches("[a-f0-9-]{36}") || hash==null || !hash.matches("[a-f0-9]{64}")
+                || !input.path("approve").isBoolean() || input.size()!=4 || !environment.containsKey("TENVYR_HARNESS_GRANT_SECRET"))
+            throw new RuntimeFailure("PAYLOAD_INVALID","Expected one pending tool decision");
+        ObjectNode payload=Json.object("proposalId",id,"actionHash",hash,"approve",input.get("approve"));
+        return command("decide-tool",input,id,payload,tx->{
+            ObjectNode result=io.tenvyr.control.authority.ApprovalService.decideTool(tx,id,hash,input.path("approve").asBoolean());
+            if(result==null)throw new RuntimeFailure("WAIT_CHANGED","Tool request changed or expired");
+            return Json.object("proposalId",id,"status",result.get("status"));
+        });
+    }
+
     public ObjectNode resolveWait(JsonNode input){
         String id=Json.text(input,"runId");
         if(!input.path("approve").isBoolean())throw new RuntimeFailure("PAYLOAD_INVALID","Approve must be boolean");

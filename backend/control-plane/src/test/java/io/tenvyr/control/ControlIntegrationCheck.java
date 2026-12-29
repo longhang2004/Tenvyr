@@ -71,7 +71,7 @@ public final class ControlIntegrationCheck {
                 Main control=new Main(fixture.db,env);
                 try {
                     check(control.start()==port,"real composition starts");
-                    check(fixture.db.query("SELECT * FROM migrations").size()==30,"exact migration inventory");
+                    check(fixture.db.query("SELECT * FROM migrations").size()==31,"exact migration inventory");
                     check(Migrator.migrate(fixture.db).isEmpty(),"existing migration ledger untouched");
                     check(request("/health",null).path("ready").asBoolean(),"complete migrated schema is ready");
                     var instant=java.time.Instant.parse("2026-10-15T01:02:03.123Z");

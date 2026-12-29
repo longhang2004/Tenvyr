@@ -39,6 +39,7 @@ if [ "$TENVYR_CHECK_MODE" = --integration ]; then
   run_check control-plane io.tenvyr.control.CodexAccountsIntegrationCheck
   run_check control-plane io.tenvyr.control.WorkerSdkIntegrationCheck
   run_check control-plane io.tenvyr.control.HarnessIntegrationCheck
+  run_check control-plane io.tenvyr.control.runtime.HarnessMcpCheck
   run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck
   run_check gateway io.tenvyr.gateway.GatewayCheck
   node scripts/backend-socketio-check.mjs

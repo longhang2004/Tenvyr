@@ -106,6 +106,24 @@ describe("TenvyrApiClient", () => {
     await assert.rejects(client.getExecutionDiff("exec"), /malformed/);
   });
 
+  test("tool receipt binds a decision to a single proposal and stable retry key", async (t) => {
+    const client = new TenvyrApiClient(fakeBaseUrl);
+    const requests = [];
+    t.mock.method(globalThis, "fetch", async (url, options) => {
+      assert.equal(url, fakeBaseUrl + "/api/workbench/commands/decide-tool");
+      const body = JSON.parse(options.body);
+      requests.push(body);
+      return Response.json({ action: "decide-tool", idempotencyKey: body.idempotencyKey, outcome: "duplicate",
+        result: { proposalId: "p", status: "APPROVED" } });
+    });
+    await client.decideTool("p", "digest", true);
+    await client.decideTool("p", "digest", true);
+    assert.deepEqual(requests[0], requests[1]);
+    assert.equal(requests[0].actionHash, "digest");
+    await assert.rejects(client.decideTool("p", "digest", false), /malformed/);
+    await assert.rejects(client.decideTool("different", "digest", true), /malformed/);
+  });
+
   test("only explicit current coordinator choices POST and successful HTTP rejections stay rejected", async (t) => {
     const client = new TenvyrApiClient(fakeBaseUrl);
     const run = { phase: "WAITING_FOR_HUMAN", waitReason: "Choose now", currentIterationNumber: 2, runId: "run" };

@@ -110,6 +110,23 @@ const conversationFor = (client, io, options = {}) =>
   });
 
 describe("supervision commands", () => {
+  test("tool decisions require the current full digest and stay separate from coordinator waits", async () => {
+    const hash = "b".repeat(64);
+    const tool = { proposalId: "p", actionHash: hash, preview: { path: "notes.txt" }, tool: "apply_patch" };
+    const client = new FakeClient({ projection: { ...running, pendingTools: [tool] } });
+    const calls = [];
+    client.decideTool = async (...args) => {
+      calls.push(args);
+      return { result: { status: "DENIED" } };
+    };
+    const io = scriptedIo(["/status", "/approve", "/allow-tool wrong", `/deny-tool ${hash}`, "/exit"]);
+    await conversationFor(client, io).loop();
+    assert.match(io.text(), /notes.txt/);
+    assert.match(io.text(), /No matching pending tool/);
+    assert.deepEqual(calls, [["p", hash, false]]);
+    assert.equal(client.count("resolveWait"), 0);
+  });
+
   test("/status reads authoritative state and /exit detaches without cancelling", async () => {
     const client = new FakeClient({ projection: running });
     const io = scriptedIo(["/status", "/exit"]);

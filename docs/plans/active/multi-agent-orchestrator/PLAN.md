@@ -4,7 +4,7 @@ status: planned
 audience:
   - developer
   - product
-last_verified: 2026-12-24
+last_verified: 2026-12-29
 sources:
   - contracts/schemas/agent-result.v1.schema.json
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/Coordination.java
@@ -14,10 +14,10 @@ sources:
 
 # Tenvyr multi-agent orchestrator
 
-**Phase 2 is complete for local use.** Docker cold start, Kafka, the four
-SDKs and the Chromium Workbench walkthrough passed. Live subscription
-validation remains an optional separate check. [Phase 3](PHASE_3.md) is
-in progress. Phases 4–5 are proposals.
+**Phases 1–3 are complete for local use.** See the
+[Phase 3 verification report](../../../archive/plans/multi-agent-orchestrator/PHASE_3_REPORT.md)
+for the approved tool profiles and Docker build limitation. Live subscription
+validation remains an optional separate check. Phases 4–5 are proposals.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -170,7 +170,10 @@ submission. Keep the existing web start form available as fallback.
 
 ## Phase 3 · Tenvyr harness and tools · 15–25 days
 
-Follow the [implementation plan and release gates](PHASE_3.md) for 3A–3D.
+The [archived plan](../../../archive/plans/multi-agent-orchestrator/PHASE_3.md)
+covers 3A–3D. The [local harness](../../../architecture/workers/tenvyr-harness.md)
+supports one-file replacements, a fixed whitespace check, summary-only
+delegation and a pinned MCP lookup. Each requires explicit operator approval.
 
 Depends on the session and authority boundaries from phase 1. Use an existing
 [HTTP worker](../../../architecture/transports/http-agent-adapter-v1.md) for

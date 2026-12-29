@@ -198,7 +198,7 @@ export function formatDetach(executionId) {
 
 export function commandHelp() {
   return [
-    "commands    /status /diff /approve /deny /cancel /exit /new",
+    "commands    /status /diff /approve /deny /allow-tool <hash> /deny-tool <hash> /cancel /exit /new",
     "            any other line is a follow-up goal for the finished run",
   ];
 }

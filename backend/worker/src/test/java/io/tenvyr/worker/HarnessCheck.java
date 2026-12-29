@@ -63,31 +63,55 @@ public final class HarnessCheck {
             return new Harness("local", unexpected, TOOLS).execute(ctx, INPUT);
         }), "HARNESS_TOOL_DENIED");
 
-        AtomicInteger requests = new AtomicInteger(), turns = new AtomicInteger();
+        AtomicInteger requests = new AtomicInteger(), turns = new AtomicInteger(), settled = new AtomicInteger();
+        var heartbeat = new java.util.concurrent.CountDownLatch(1);
+        var probes = new AtomicInteger();
         server.createContext("/internal/harness/tools", exchange -> {
             try (exchange) {
-                int count = requests.incrementAndGet();
                 JsonNode body = Json.parse(new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                 check("Bearer fixture-grant".equals(exchange.getRequestHeaders().getFirst("Authorization"))
                     && exchange.getRequestMethod().equals("POST") && body.size() == 6
                     && body.has("executionId") && body.has("invocationId") && body.path("schemaVersion").asInt() == 1
-                    && body.path("callId").asText().equals("read1") && body.path("tool").asText().equals("read_file")
-                    && body.path("arguments").equals(Json.object("path", "src/a.txt")), "Tool envelope");
-                byte[] response = Json.stringify(Json.object("text", count <= 2 ? "leased-result" : DATA,
-                    "artifactId", "ea953134-4aac-40a7-bdc7-79be9eab9f91"))
-                    .getBytes(StandardCharsets.UTF_8);
+                    && body.path("arguments").isObject(), "Authenticated envelope");
+                String tool = body.path("tool").asText();
+                ObjectNode result;
+                int status = 200;
+                if (tool.equals("turn_check")) {
+                    if (probes.incrementAndGet() == 1) return; // Lose the first heartbeat response during restart.
+                    result = Json.object("active", true);
+                } else if (tool.equals("turn_start") || tool.equals("turn_finish")) {
+                    check(body.path("callId").asText().matches("turn:[1-3]") && body.path("arguments").isEmpty(),
+                        "Bounded turn with unknown token usage");
+                    if (tool.equals("turn_start")) {
+                        check(settled.get() == turns.get(), "Previous turn settled");
+                        result = Json.object("maxTokens", 1024, "timeoutMs", 30000);
+                    } else {
+                        check(settled.incrementAndGet() == turns.get(), "Settle each inference once");
+                        result = Json.object("settled", true);
+                    }
+                } else {
+                    int count = requests.incrementAndGet();
+                    check(body.path("callId").asText().equals("read1") && tool.equals("read_file")
+                        && body.path("arguments").equals(Json.object("path", "src/a.txt")), "Tool envelope");
+                    status = count <= 2 ? 200 : 403;
+                    result = Json.object("text", count <= 2 ? "leased-result" : DATA,
+                        "artifactId", "ea953134-4aac-40a7-bdc7-79be9eab9f91");
+                }
+                byte[] response = Json.stringify(result).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(count <= 2 ? 200 : 403, response.length);
+                exchange.sendResponseHeaders(status, response.length);
                 exchange.getResponseBody().write(response);
+                if (tool.equals("turn_check")) heartbeat.countDown();
             }
         });
         server.start();
         try {
             Harness harness = new Harness("local", (request, signal, deadline) -> {
                 String raw = Json.stringify(request);
-                check(raw.contains("inspect sources") && !raw.contains(DATA) && !raw.contains("fixture-grant")
+                check(request.path("max_tokens").asInt() == 1024 && raw.contains("inspect sources") && !raw.contains(DATA) && !raw.contains("fixture-grant")
                     && !raw.contains("search") && raw.contains("preview_patch"), "Isolated worker prompt");
                 int turn = turns.incrementAndGet();
+                if (turn == 1) check(heartbeat.await(5, java.util.concurrent.TimeUnit.SECONDS), "Heartbeat resumed after transport loss");
                 if (turn == 2 || turn == 3) check(raw.contains("leased-result"), "Workspace result");
                 return turn == 3 ? reply("stop", Json.object("content", "ok")) : READ;
             }, TOOLS, tools);
@@ -99,7 +123,7 @@ public final class HarnessCheck {
             check(completed.path("artifacts").size() == 1 && "ok".equals(completed.at("/output/answer").asText())
                 && requests.get() == 2, "Replay delegated to server");
             error(WorkerCheck.execute(root, config, run), "HARNESS_TOOL_DENIED");
-            check(turns.get() == 4 && requests.get() == 3, "No inference after denial");
+            check(settled.get() == 4 && turns.get() == 4 && requests.get() == 3, "No inference after denial");
         } finally {
             server.stop(0);
         }

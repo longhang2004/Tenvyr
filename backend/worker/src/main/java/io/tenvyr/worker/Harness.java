@@ -64,10 +64,14 @@ public final class Harness implements Worker.Agent {
         }
         JsonNode metadata = ctx.invocation.at("/metadata/tenvyr");
         boolean leased = metadata.has("executionWorkspace");
+        boolean summaryOnly = !leased && input.size()==2 && input.path("summaryOnly").equals(Json.value(true))
+            && text(input.get("goal"),1024);
         JsonNode files = input.has("files") ? input.get("files") : Json.object();
         List<String> paths = List.of();
         ObjectNode prompt;
-        if (leased) {
+        if (summaryOnly) {
+            prompt=Json.object("goal",input.get("goal"));
+        } else if (leased) {
             if (workspace == null || !metadata.path("executionWorkspace").isObject()
                     || !text(metadata.get("harnessGrant"), 4096))
                 return ctx.fail("HARNESS_TOOL_DENIED", "Workspace tools unavailable", false);
@@ -96,7 +100,7 @@ public final class Harness implements Worker.Agent {
             Json.object("role", "user", "content", Json.stringify(prompt)));
         ObjectNode request = Json.object("model", modelId, "stream", false, "max_tokens", 1024, "messages", messages);
         if (leased) request.set("tools", workspace.schema.tools());
-        else if (!tools.isEmpty()) request.set("tools", tools);
+        else if (!summaryOnly && !tools.isEmpty()) request.set("tools", tools);
         Set<String> ids = new HashSet<>();
         ArrayNode artifacts = Json.array();
         ObjectNode usage = Json.object();
@@ -109,7 +113,7 @@ public final class Harness implements Worker.Agent {
                 return ctx.fail("HARNESS_BYTE_LIMIT", "Model request budget exhausted", false);
             JsonNode reply;
             try {
-                reply = model.complete(request, ctx.signal, deadline);
+                reply = leased ? workspace.complete(ctx,deadline,turn,model,request) : model.complete(request, ctx.signal, deadline);
             } catch (TimeoutException | CancellationException stop) {
                 throw stop;
             } catch (Exception error) {
@@ -134,14 +138,14 @@ public final class Harness implements Worker.Agent {
                 return ctx.success(Json.object("answer", message.get("content")), usage.isEmpty() ? null : usage,
                     artifacts.isEmpty() ? null : artifacts, Json.object("model", modelId, "turns", turn, "toolCalls", ids.size()));
             }
-            if (!"tool_calls".equals(finish) || !calls.isArray() || calls.size() != 1
+            if (summaryOnly || !"tool_calls".equals(finish) || !calls.isArray() || calls.size() != 1
                     || (message.hasNonNull("content") && !"".equals(message.path("content").textValue())))
                 throw invalidReply();
             JsonNode call = calls.get(0), fn = call.path("function");
             String id = call.path("id").textValue(), name = fn.path("name").textValue();
             if (id == null || !id.matches("[A-Za-z0-9_.:-]{1,128}") || !"function".equals(call.path("type").asText())
                     || call.size() != 3 || fn.size() != 2 || name == null
-                    || !text(fn.get("arguments"), leased && name.equals("preview_patch") ? 16384 : 2048))
+                    || !text(fn.get("arguments"), leased && (name.equals("preview_patch") || name.equals("apply_patch")) ? 16384 : 2048))
                 throw invalidReply();
             boolean first = ids.add(id);
             if (!first && !leased) return ctx.fail("HARNESS_DUPLICATE_CALL", "Tool call ID already used", false);
@@ -218,7 +222,7 @@ public final class Harness implements Worker.Agent {
         config.callbackKeys = Map.of(required(env, "TENVYR_CALLBACK_KEY_ID"), required(env, "TENVYR_CALLBACK_SECRET"));
         config.allowedOrigins = List.of(required(env, "TENVYR_CALLBACK_ORIGIN"));
         config.allowInsecureHttp = "true".equals(env.get("TENVYR_ALLOW_INSECURE_HTTP"));
-        config.concurrency = 1;
+        config.concurrency = Arrays.asList(env.getOrDefault("TENVYR_HARNESS_WORKSPACE_TOOLS","").split(",")).contains("delegate") ? 2 : 1;
         config.maxQueuedRuns = 8;
         config.timeoutMs = TIMEOUT_SECONDS * 1000L;
         config.eventsEnabled = true;

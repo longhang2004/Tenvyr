@@ -245,7 +245,7 @@
         "Thin HTTP and WebSocket relay; no production agent-memory API",
         "API and Gateway webhook endpoints are unauthenticated by design in Milestone 0; authentication is an explicit future security requirement before externally exposed production deployment or auth milestones",
         "Local boundary: loopback default bind; CORS_ORIGIN is a bounded explicit allow-list shared by HTTP and WebSocket; a literal '*' fails closed",
-        "Java gateway forwards 51 routes, including POST continuation and GET execution diff. GatewayCheck verifies the route list, body forwarding and loopback behavior."
+        "Java gateway forwards 52 routes, including POST continuation, POST decide-tool and GET execution diff. GatewayCheck verifies the route list, body forwarding and loopback behavior."
       ],
       "java_go": {
         "disposition": "migrated",
@@ -2306,7 +2306,7 @@
     },
     {
       "id": "tenvyr-harness-tool-calling",
-      "status": "partial",
+      "status": "implemented",
       "sources": [
         "backend/worker/src/main/java/io/tenvyr/worker/Harness.java",
         "backend/worker/src/main/java/io/tenvyr/worker/LocalChatModel.java",
@@ -2321,27 +2321,44 @@
         "backend/platform/src/main/resources/db/HarnessToolCalls1722270029000.up.json",
         "services/orchestrator/src/database/migrations/1722270029000-HarnessToolCalls.ts",
         "backend/worker/src/main/java/io/tenvyr/worker/Worker.java",
-        "scripts/java-backend.sh"
+        "scripts/java-backend.sh",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessTurns.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMcp.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/authority/ApprovalService.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/authority/PolicyDomain.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchCommandService.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java",
+        "backend/platform/src/main/resources/db/HarnessApprovals1722270030000.up.json",
+        "services/orchestrator/src/database/migrations/1722270030000-HarnessApprovals.ts",
+        "frontend/src/app/runs/[executionId]/page.tsx",
+        "packages/cli/src/session.mjs"
       ],
       "tests": [
         "backend/worker/src/test/java/io/tenvyr/worker/HarnessCheck.java",
         "backend/worker/src/test/java/io/tenvyr/worker/WorkerIntegrationCheck.java",
+        "backend/control-plane/src/test/java/io/tenvyr/control/NativeRuntimeIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
         "backend/review-api/src/test/java/io/tenvyr/review/ReviewSchemaIT.java",
         "backend/executor-host/native/workspace_linux_test.go",
         ".github/workflows/release-ci.yml",
-        "scripts/backend-database-check.mjs"
+        "scripts/backend-database-check.mjs",
+        "backend/control-plane/src/test/java/io/tenvyr/control/runtime/HarnessMcpCheck.java",
+        "packages/cli/test/session.test.mjs",
+        "frontend/src/lib/tenvyr-api/client.test.mjs"
       ],
       "docs": [
         "docs/architecture/workers/tenvyr-harness.md",
-        "docs/development/java-backend.md"
+        "docs/development/java-backend.md",
+        "docs/architecture/workbench.md",
+        "docs/operations/tenvyr-cli.md"
       ],
       "limitations": [
         "Opt-in loopback model with a non-streaming Chat Completions subset. The integration checks use a scripted model.",
-        "Standalone steps read supplied strings. Opt-in Linux team workers also support lease-bound read_file, search, single-file Git diff and preview_patch. No patch application, user commands, approval resumption, delegation or MCP.",
-        "The PostgreSQL ledger retains bounded tool results, which may contain source text. An uncertain claim is never re-executed. Inference deduplication remains process-local.",
-        "A current worker manifest, operator-enabled tools and a separate control-plane dispatch key are required. Git worktree leases must select the repository root. No general remote interrupt or per-turn spend grant."
+        "Operator-enabled Linux team tools support lease-bound reads, search and diff. Replacement requires a clean tracked non-executable target in a private Git worktree. The only check profile counts trailing whitespace. No arbitrary command or project script execution.",
+        "The single local operator can decide an exact pending digest from the Next.js run or CLI. Bounded previews and results can include source. An uncertain claim is never replayed as a new effect.",
+        "Leased turns require authenticated, durable reservations. Unreported token usage consumes the reservation. Optional currency amounts are operator estimates. Standalone steps use process-local inference deduplication.",
+        "One summary-only child per run can reuse the local model with no tools. MCP requires five seconds of available wall time, a pinned, trusted stdio lookup executable and a single closed schema. No remote discovery, general sandbox or paid endpoints."
       ]
     },
     {

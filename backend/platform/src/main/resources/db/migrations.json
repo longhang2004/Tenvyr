@@ -268,5 +268,14 @@
     "source": "services/orchestrator/src/database/migrations/1722270029000-HarnessToolCalls.ts",
     "upStatements": 2,
     "downStatements": 1
+  },
+  {
+    "timestamp": 1722270030000,
+    "name": "HarnessApprovals1722270030000",
+    "up": "HarnessApprovals1722270030000.up.json",
+    "down": "HarnessApprovals1722270030000.down.json",
+    "source": "services/orchestrator/src/database/migrations/1722270030000-HarnessApprovals.ts",
+    "upStatements": 1,
+    "downStatements": 2
   }
 ]

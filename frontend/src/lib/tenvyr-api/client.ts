@@ -547,6 +547,21 @@ export class TenvyrApiClient {
     return this.request(`/api/workbench/attention`);
   }
 
+  async decideTool(proposalId: string, actionHash: string, approve: boolean) {
+    const idempotencyKey = `tool:${proposalId}:${approve}`;
+    const response = await this.request<ApiResponse<WorkbenchCommandResultV1>>(
+      "/api/workbench/commands/decide-tool", {
+        method: "POST", body: { proposalId, actionHash, approve, idempotencyKey }, timeoutMs: 20_000,
+      },
+    );
+    const command = parseWorkbenchCommandResult<{ proposalId: string; status: string }>(response.data);
+    if (command.outcome === "rejected") throw new Error(command.error?.message || "Decision rejected");
+    if (command.action !== "decide-tool" || command.idempotencyKey !== idempotencyKey ||
+        command.result?.proposalId !== proposalId || command.result.status !== (approve ? "APPROVED" : "DENIED")) {
+      throw new MalformedResponseError("tool receipt");
+    }
+  }
+
   async resolveWait(
     runId: string,
     approve: boolean,

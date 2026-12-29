@@ -41,7 +41,7 @@ public final class ControlPlaneRuntime implements AutoCloseable {
         WorkspaceService workspaces = new WorkspaceService(db);
         this.leases = new WorkspaceExecutionService(db);
         this.harness = environment.containsKey("TENVYR_HARNESS_GRANT_SECRET")
-            ? new HarnessTools(db, transport, authority.policy, leases, environment) : null;
+            ? new HarnessTools(db, transport, authority, leases, environment) : null;
         RuntimeCoordinationService coordination = new RuntimeCoordinationService(db, authority, connections, leases);
         RuntimeFacade runtimeFacade = new RuntimeFacade(connections, leases, coordination);
         this.executions = new ExecutionService(db, authority, runtimeFacade, transport, conditions);

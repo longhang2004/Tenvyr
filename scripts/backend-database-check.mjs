@@ -124,7 +124,7 @@ try {
   await original.initialize();
   assert.equal(
     (await original.runMigrations()).length,
-    30,
+    31,
     "original TypeORM applies all migrations",
   );
   const before = (
@@ -142,7 +142,7 @@ try {
     before,
     "Java preserves original TypeORM ledger exactly",
   );
-  javaMigration("migrate", candidate, 30);
+  javaMigration("migrate", candidate, 31);
   javaMigration("migrate", candidate, 0);
   assert.deepEqual(
     (
@@ -175,15 +175,15 @@ try {
     ),
     "stale claim recovery can scan claimed calls by age",
   );
-  javaMigration("revert", candidate, 30);
-  for (let count = 0; count < 30; count++) await original.undoLastMigration();
+  javaMigration("revert", candidate, 31);
+  for (let count = 0; count < 31; count++) await original.undoLastMigration();
   assert.deepEqual(
     await snapshot(candidate),
     await snapshot(reference),
-    "all 30 down migrations match",
+    "all 31 down migrations match",
   );
   console.log(
-    "Database compatibility PASS: original TypeORM ledger preserved; 30 up/down migrations; exact columns/constraints/indexes",
+    "Database compatibility PASS: original TypeORM ledger preserved; 31 up/down migrations; exact columns/constraints/indexes",
   );
 } finally {
   if (original?.isInitialized) await original.destroy();

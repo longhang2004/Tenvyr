@@ -1,11 +1,15 @@
 ---
 title: Phase 3 · Harness and tool calling
-status: planned
+status: historical
+completion: completed
+superseded_by:
+  - docs/architecture/workers/tenvyr-harness.md
+  - docs/architecture/workbench.md
 audience:
   - developer
   - operator
   - product
-last_verified: 2026-12-24
+last_verified: 2026-12-29
 sources:
   - contracts/schemas/agent-invocation.v1.schema.json
   - contracts/schemas/agent-result.v1.schema.json
@@ -18,12 +22,12 @@ sources:
 
 # Phase 3 · Harness and tool calling
 
-**3A and the read-only 3B tools are implemented.** The 3C approval
-gate is required before enabling effects. This is the [orchestrator roadmap](PLAN.md)
-after [Phase 2](../../../archive/plans/multi-agent-orchestrator/PHASE_2_REPORT.md).
-Allow 15–25 developer days for one developer across Phase 3. Re-estimate after
-the approval tests in 3C. Check the [ledger](../../../reference/implementation-status.json)
-for the actual release boundary.
+**Completed for local use.** See the [verification report](PHASE_3_REPORT.md)
+for the tested scope, remaining release checks and limitations. This plan
+records the work after [Phase 2](PHASE_2_REPORT.md) in the
+[orchestrator roadmap](../../../plans/active/multi-agent-orchestrator/PLAN.md).
+Use the [ledger](../../../reference/implementation-status.json) for current
+capabilities.
 
 A user should be able to choose a Tenvyr-managed model, ask it to inspect a
 project, approve a specific change, review the resulting diff and stop further
