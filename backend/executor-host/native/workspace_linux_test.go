@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
@@ -117,4 +118,43 @@ func TestWorkspaceRead(t *testing.T) {
 		}
 	}
 	must(<-done)
+}
+
+func TestApprovedReplacement(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir() + "/other"
+	if err := os.WriteFile(outside, []byte("alpha"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(root); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chdir(old)
+	if err := os.WriteFile("file", []byte("alpha"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, "link"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Link(outside, "hard"); err != nil {
+		t.Fatal(err)
+	}
+	request := func(name string, write bool) bool {
+		args := map[string]string{"path": name, "text": "beta", "expectedSha256": fmt.Sprintf("%x", sha256.Sum256([]byte("alpha")))}
+		input, _ := json.Marshal(map[string]any{"root": root, "tool": "apply_patch", "arguments": args})
+		return workspaceRequest(bytes.NewReader(input), &bytes.Buffer{}, write)
+	}
+	if request("file", false) || request("link", true) || request("hard", true) || request("../other", true) || !request("file", true) || request("file", true) {
+		t.Fatal("unsafe or duplicate write")
+	}
+	for name, want := range map[string]string{outside: "alpha", "file": "beta"} {
+		got, err := os.ReadFile(name)
+		if err != nil || string(got) != want {
+			t.Fatalf("unexpected content in %s", name)
+		}
+	}
 }

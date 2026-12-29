@@ -32,6 +32,19 @@ public final class WorkbenchProjectionService {
             """,id);
         ArrayNode attemptViews=Json.array();for(ObjectNode attempt:attempts){ObjectNode step=steps.get(Json.text(attempt,"logicalStepId"));ObjectNode view=Json.object("attemptId",attempt.get("id"),"stepId",step==null?attempt.get("logicalStepId"):step.get("stepId"),"attemptNumber",attempt.get("attemptNumber"),"status",attempt.get("status"),"terminalAt",Json.get(attempt,"terminalAt"),"error",HandoffService.truncate(Json.text(attempt,"error",null),512));if(attempt.hasNonNull("codexAccountAlias")) view.set("codexAccountAlias",attempt.get("codexAccountAlias"));
             for(var pair:Map.of("requestedModelId",attempt.path("executorSnapshot"),"observedModelId",attempt.path("result")).entrySet()){String model=Json.text(pair.getValue(),pair.getKey(),null);if(model!=null&&!model.isEmpty()&&model.length()<=256)view.put(pair.getKey(),model);}ObjectNode efficiency=boundedEfficiencyProjection(attempt.get("efficiency"));if(efficiency!=null)view.set("efficiency",efficiency);attemptViews.add(view);}int pending=0,total=0;for(ObjectNode row:tx.query("SELECT status,count(*)::int n FROM approval_requests WHERE \"executionId\"=? GROUP BY status",id)){total+=Json.integer(row,"n",0);if(Json.text(row,"status").equals("PENDING"))pending=Json.integer(row,"n",0);}List<ObjectNode> artifactRows=tx.query("SELECT ar.id AS \"artifactId\",ar.\"descriptorOrdinal\",ar.\"descriptorHash\" FROM artifacts ar JOIN result_inbox i ON i.id=ar.\"resultInboxId\" JOIN step_attempts a ON a.id=i.\"stepAttemptId\" WHERE a.\"executionId\"=? ORDER BY ar.\"createdAt\" DESC LIMIT 64",id);ObjectNode graph=delegation.projection(id,100,tx.connection());ObjectNode view=Json.object("schemaVersion",1,"serverTime",Instant.now().toString(),"execution",executionView,"coordination",coordination,"attempts",attemptViews,"attemptsTruncated",attempts.size()==200,"efficiency",aggregateEfficiency(attempts,attempts.size()==200),"approvals",Json.object("pending",pending,"decided",total),"artifacts",artifactRows,"artifactsTruncated",artifactRows.size()==64,"delegation",Json.object("supervisedTotal",graph.get("supervisedTotal"),"observedTotal",graph.get("observedTotal"),"truncated",Json.bool(graph,"supervisedTruncated",false)||Json.bool(graph,"observedTruncated",false)),"capsule",null,"bounds",BOUNDS.deepCopy());
+        if(pending>0) view.set("pendingTools", Json.value(tx.query("""
+            SELECT p."proposalId",h."actionHash",p."targetAgent" AS actor,h.role,h.tool,h."workspaceExecutionId",
+              p."expiresAt",h.result AS preview,b.ceilings AS budget
+            FROM approval_requests p JOIN harness_tool_calls h ON h.id::text=p."proposalId"
+            JOIN step_attempts a ON a.id=h."stepAttemptId"
+            JOIN coordination_runs r ON r."executionId"=a."executionId"
+            LEFT JOIN budget_accounts b ON CASE WHEN r.config->>'budgetAccountId' IS NOT NULL
+                THEN b.id::text=r.config->>'budgetAccountId'
+                ELSE b."scopeType"='execution' AND b."scopeId"=p."executionId" END
+            WHERE p."executionId"=? AND p."actionType"='executor_action' AND p.status='PENDING'
+              AND p."expiresAt">clock_timestamp() AND h.status='WAITING' AND a.status IN ('CREATED','DISPATCHED','RUNNING')
+            ORDER BY p."expiresAt",p.id LIMIT 8
+            """,id)));
         if(execution.path("input").path("handoff").hasNonNull("sourceExecutionId"))
             view.set("sourceExecutionId",execution.path("input").path("handoff").get("sourceExecutionId"));
         Set<String> paused = new TreeSet<>();

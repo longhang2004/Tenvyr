@@ -1,0 +1,3 @@
+[
+  "ALTER TABLE \"harness_tool_calls\"\n        DROP CONSTRAINT \"harness_tool_calls_status_check\",\n        ADD CONSTRAINT \"harness_tool_calls_status_check\" CHECK (\"status\" IN ('CLAIMED', 'COMPLETED', 'DENIED', 'FAILED', 'UNCERTAIN', 'WAITING'))"
+]

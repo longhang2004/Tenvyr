@@ -202,6 +202,12 @@ export class GatewayClient {
     );
   }
 
+  async decideTool(proposalId, actionHash, approve) {
+    return this.#command("/api/workbench/commands/decide-tool", {
+      proposalId, actionHash, approve, idempotencyKey: `tool:${proposalId}:${approve}`,
+    }, "proposalId");
+  }
+
   async resolveWait(runId, approve, idempotencyKey, expected) {
     return this.#command(
       `/api/workbench/commands/waits/${encodeURIComponent(runId)}`,
@@ -296,6 +302,8 @@ export class GatewayClient {
     if (parsed.action !== action || parsed.idempotencyKey !== payload.idempotencyKey
       || (requiredResultField && !validId(parsed.result?.[requiredResultField]))
       || (requiredResultField === "executionId" && !validId(parsed.result?.runId))
+      || (action === "decide-tool" && (parsed.result?.proposalId !== payload.proposalId ||
+            parsed.result?.status !== (payload.approve ? "APPROVED" : "DENIED")))
       || (action === "resolve-wait" && parsed.result?.runId !== target)
       || (action === "cancel-execution" && parsed.result?.executionId !== target)
       || (action === "continue-run" && parsed.result?.sourceExecutionId !== target)) {

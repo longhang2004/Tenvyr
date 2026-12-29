@@ -639,6 +639,17 @@ export type WorkbenchExecutionProjectionV1 = {
   /** P3: bounded execution-level efficiency aggregate (real data only). */
   efficiency: WorkbenchEfficiencyAggregateV1;
   approvals: { pending: number; decided: number };
+  pendingTools?: {
+    proposalId: string;
+    actionHash: string;
+    actor: string;
+    role: string;
+    tool: string;
+    workspaceExecutionId: string;
+    expiresAt: string;
+    preview: Record<string, unknown>;
+    budget: Record<string, number> | null;
+  }[];
   artifacts: ArtifactRefV1[];
   artifactsTruncated: boolean;
   delegation: {

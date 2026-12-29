@@ -18,6 +18,13 @@ public final class RuntimeRecoveryService implements AutoCloseable {
     if (now.isBefore(nextSessionSweep)) return;
     nextSessionSweep = now.plusSeconds(60);
     try {
+      io.tenvyr.control.runtime.HarnessTurns.recover(db);
+      db.execute("""
+          UPDATE harness_tool_calls h SET status='DENIED',result=NULL,"updatedAt"=clock_timestamp()
+          FROM approval_requests p JOIN step_attempts a ON a."executionId"::text=p."executionId"
+          WHERE h."stepAttemptId"=a.id AND h.id::text=p."proposalId" AND h.status='WAITING'
+            AND (p."expiresAt"<=clock_timestamp() OR a.status NOT IN ('CREATED','DISPATCHED','RUNNING'))
+          """);
       db.execute("""
           UPDATE harness_tool_calls SET status='UNCERTAIN',"updatedAt"=clock_timestamp()
           WHERE status='CLAIMED' AND "updatedAt" < clock_timestamp()-interval '2 minutes'

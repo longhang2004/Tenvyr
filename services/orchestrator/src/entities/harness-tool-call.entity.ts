@@ -45,7 +45,7 @@ export class HarnessToolCallEntity {
   decision: "ALLOW" | "DENY" | "REQUIRE_APPROVAL";
 
   @Column({ type: "varchar", length: 24 })
-  status: "CLAIMED" | "COMPLETED" | "DENIED" | "FAILED" | "UNCERTAIN";
+  status: "WAITING" | "CLAIMED" | "COMPLETED" | "DENIED" | "FAILED" | "UNCERTAIN";
 
   @Column({ type: "jsonb", nullable: true })
   result: Record<string, unknown> | null;

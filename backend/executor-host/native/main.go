@@ -6,8 +6,8 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "--workspace-read" {
-		if !workspaceRead(os.Stdin, os.Stdout) {
+	if len(os.Args) == 2 && (os.Args[1] == "--workspace-read" || os.Args[1] == "--workspace-apply") {
+		if !workspaceRequest(os.Stdin, os.Stdout, os.Args[1] == "--workspace-apply") {
 			fmt.Fprintln(os.Stderr, "Workspace read refused")
 			os.Exit(126)
 		}

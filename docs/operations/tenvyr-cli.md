@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-24
+last_verified: 2026-12-29
 sources:
   - packages/cli/bin/tenvyr.mjs
   - packages/cli/src/main.mjs
@@ -109,6 +109,7 @@ nor `/new` inherits this consent.
 | `/status` | Read current iteration, decisions, active attempts, quota pauses and workspace |
 | `/diff` | Read up to 128 changed paths, Git status columns and counts when available |
 | `/approve`, `/deny` | Recheck the coordinator run, iteration and wait reason before resolving that decision |
+| `/allow-tool <hash>`, `/deny-tool <hash>` | Use the full action digest from `/status` for one pending [harness request](../architecture/workers/tenvyr-harness.md#operator-decisions) |
 | `/cancel` | Request cancellation by execution ID and read the observed state |
 | Ctrl+C, EOF, `/exit` | Detach and show the reconnect command. The run and workspace stay unchanged. |
 | `tenvyr resume <executionId>` | Check the source checkout and reattach without launching a provider |

@@ -6,16 +6,19 @@ import io.tenvyr.platform.Json;
 import java.nio.file.Path;
 import java.util.*;
 
-/** Fixed read-only operations. The model cannot supply an executable, environment or cwd. */
+/** Fixed workspace operations. The model cannot supply an executable, environment or cwd. */
 final class WorkspaceRead {
     private WorkspaceRead() {}
 
-    static ObjectNode execute(String launcher, JsonNode lease, JsonNode workspace, JsonNode call) {
+    static ObjectNode execute(String launcher, JsonNode lease, JsonNode workspace, JsonNode call,
+                              java.util.function.BooleanSupplier authorized) {
         Path root = Path.of(Json.text(lease,"executionPath"));
         JsonNode args = call.get("arguments");
         String tool = Json.text(call,"tool");
         if ("search".equals(tool) || "read_file".equals(tool)) return read(launcher,root,tool,args);
-        boolean preview = "preview_patch".equals(tool);
+        if ("check_patch".equals(tool)) return read(launcher,root,tool,args);
+        boolean write = "apply_patch".equals(tool);
+        boolean preview = write || "preview_patch".equals(tool);
         if (!preview && !"diff".equals(tool)) throw refused();
         String name = Json.text(args,"path");
         ObjectNode target = Json.object("path",name);
@@ -34,6 +37,12 @@ final class WorkspaceRead {
                     || (original.contains("-----BEGIN ") && original.contains("PRIVATE KEY-----"))) throw refused();
         } else if (!preview) throw refused();
         if (!sha.equals(Json.text(read(launcher,root,"snapshot",target),"sha256"))) throw refused();
+        if (write) {
+            if (!"git-worktree".equals(Json.text(lease,"mode")) || !text.equals(original)
+                    || !base.equals(git(launcher,root,List.of("rev-parse","HEAD")).strip())
+                    || !authorized.getAsBoolean()) throw refused();
+            return read(launcher,root,tool,args);
+        }
         String before = preview ? text : original;
         String after = preview ? Json.text(args,"text") : text;
         // ponytail: one contiguous hunk for <=8 KiB files. Use a bounded multi-hunk diff for larger patches.
@@ -55,7 +64,7 @@ final class WorkspaceRead {
 
     private static ObjectNode read(String launcher,Path root,String tool,JsonNode args) {
         String input = Json.stringify(Json.object("root",root.toString(),"tool",tool,"arguments",args));
-        var result = ProcessBoundary.run(launcher,List.of("--workspace-read"),root,Map.of(),5000,49152,input);
+        var result = ProcessBoundary.run(launcher,List.of("apply_patch".equals(tool) ? "--workspace-apply" : "--workspace-read"),root,Map.of(),5000,49152,input);
         return Json.requireObject(Json.parse(output(result)),"Workspace result");
     }
 

@@ -23,8 +23,12 @@ const (
 )
 
 func workspaceRead(in io.Reader, out io.Writer) bool {
-	b, err := io.ReadAll(io.LimitReader(in, 16385))
-	if err != nil || len(b) > 16384 || !utf8.Valid(b) {
+	return workspaceRequest(in, out, false)
+}
+
+func workspaceRequest(in io.Reader, out io.Writer, write bool) bool {
+	b, err := io.ReadAll(io.LimitReader(in, 24577))
+	if err != nil || len(b) > 24576 || !utf8.Valid(b) {
 		return false
 	}
 	var req struct {
@@ -43,7 +47,32 @@ func workspaceRead(in io.Reader, out io.Writer) bool {
 	defer root.Close()
 	args := req.Arguments
 	var result any
+	if write != (req.Tool == "apply_patch") {
+		return false
+	}
 	switch req.Tool {
+	case "apply_patch":
+		result = replaceText(root, args)
+		if result == nil {
+			return false
+		}
+	case "check_patch":
+		var name string
+		if len(args) != 1 || json.Unmarshal(args["path"], &name) != nil || !safePath(name) {
+			return false
+		}
+		data, _ := readText(root, name, maxFile)
+		if data == nil {
+			return false
+		}
+		failures := 0
+		for _, line := range bytes.Split(data, []byte("\n")) {
+			line = bytes.TrimSuffix(line, []byte("\r"))
+			if len(bytes.TrimRight(line, " \t")) != len(line) {
+				failures++
+			}
+		}
+		result = map[string]any{"profile": "trailing-whitespace", "failures": failures, "passed": failures == 0, "sha256": fmt.Sprintf("%x", sha256.Sum256(data))}
 	case "search":
 		var query string
 		if len(args) != 1 || json.Unmarshal(args["query"], &query) != nil || len(query) > 256 || strings.TrimSpace(query) == "" || strings.ContainsAny(query, "\r\n\x00") {
@@ -285,4 +314,58 @@ outer:
 		}
 	}
 	return map[string]any{"matches": matches, "truncated": !complete}
+}
+
+// Only replace an existing approved file. The checkout lock serializes Tenvyr
+// writers. Pin the parent and recheck both the inode and bytes before rename.
+func replaceText(root *os.File, args map[string]json.RawMessage) any {
+	var name, expected, replacement string
+	if len(args) != 3 || json.Unmarshal(args["path"], &name) != nil || !safePath(name) ||
+		json.Unmarshal(args["expectedSha256"], &expected) != nil || json.Unmarshal(args["text"], &replacement) != nil ||
+		string(args["text"]) == "null" || len(replacement) > maxText ||
+		strings.IndexFunc(replacement, func(r rune) bool { return unicode.IsControl(r) && r != '\t' && r != '\n' && r != '\r' }) >= 0 ||
+		(strings.Contains(replacement, "-----BEGIN ") && strings.Contains(replacement, "PRIVATE KEY-----")) {
+		return nil
+	}
+	dir := root
+	parts := strings.Split(name, "/")
+	for _, part := range parts[:len(parts)-1] {
+		dir = openAt(dir, part, syscall.O_DIRECTORY)
+		if dir == nil {
+			return nil
+		}
+		defer dir.Close()
+	}
+	base := parts[len(parts)-1]
+	fd := int(dir.Fd())
+	parent := fmt.Sprintf("/proc/self/fd/%d", fd)
+	target := parent + "/" + base
+	before, err := os.Lstat(target)
+	if err != nil || !before.Mode().IsRegular() || before.Mode().Perm()&0111 != 0 {
+		return nil
+	}
+	matches := func() bool {
+		data, _ := readText(dir, base, maxText)
+		current, err := os.Lstat(target)
+		return data != nil && err == nil && os.SameFile(before, current) && fmt.Sprintf("%x", sha256.Sum256(data)) == expected
+	}
+	if !matches() {
+		return nil
+	}
+	tmp, err := os.CreateTemp(parent, ".tenvyr-*")
+	if err != nil {
+		return nil
+	}
+	defer tmp.Close()
+	defer os.Remove(tmp.Name())
+	if _, err = tmp.WriteString(replacement); err != nil || tmp.Chmod(before.Mode().Perm()) != nil || tmp.Sync() != nil {
+		return nil
+	}
+	info, err := tmp.Stat()
+	now, e := os.Lstat(tmp.Name())
+	if err != nil || e != nil || !os.SameFile(info, now) || info.Sys().(*syscall.Stat_t).Nlink != 1 || !matches() ||
+		syscall.Renameat(fd, path.Base(tmp.Name()), fd, base) != nil || dir.Sync() != nil {
+		return nil
+	}
+	return map[string]any{"path": name, "applied": true, "beforeSha256": expected, "afterSha256": fmt.Sprintf("%x", sha256.Sum256([]byte(replacement)))}
 }

@@ -183,7 +183,7 @@ public class ReviewSchemaIT {
     void testRetainedMigrationsLedgerPreservedExactIdentities() throws Exception {
         JsonNode ledger = Migrator.ledger();
         assertTrue(ledger.isArray());
-        assertEquals(30, ledger.size(), "Expected the core migrations through the harness tool ledger");
+        assertEquals(31, ledger.size(), "Expected the core migrations through the harness tool ledger");
 
         try (Connection conn = dataSource.getConnection()) {
             try (PreparedStatement ps = conn.prepareStatement(

@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-23
+last_verified: 2026-12-29
 sources:
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccounts.java
   - frontend/src/app/runtimes/CodexAccounts.tsx
@@ -52,6 +52,22 @@ Tenvyr and leaves provider-side credentials under Codex control.
 The execution projection includes `quotaPaused` for affected connections and
 `attempts[].codexAccountAlias` for managed attempts. **Evidence & Attempts**
 shows which alias was selected. See [quota behavior and isolation](./executors/native-integrations.md#managed-codex-accounts).
+
+## Leased tool requests
+
+In the Java stack, Attention links pending harness actions to the run detail.
+The Next.js run page and the [CLI](../operations/tenvyr-cli.md) display up to
+eight pending actions, including the digest, lease, agent, role, budget ceilings,
+expiry and bounded preview. Replacement previews show deleted and added
+lines with the starting line number. Expand **Exact preview and file hashes**
+to check line endings and both digests. Previews can contain source lines.
+Limit access to the trusted single operator. Approval of a coordinator wait
+does not authorize a tool.
+
+`POST /api/workbench/commands/decide-tool` takes `proposalId`, `actionHash`,
+`approve` (boolean) and `idempotencyKey`. The receipt records the human
+decision. The [worker](workers/tenvyr-harness.md#operator-decisions) must
+still claim the action against current authority before executing it.
 
 ## Authoritative projection
 

@@ -4,8 +4,11 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-24
+last_verified: 2026-12-29
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessTurns.java
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMcp.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/runtime/HarnessMcpCheck.java
   - backend/worker/src/main/java/io/tenvyr/worker/Harness.java
   - backend/worker/src/main/java/io/tenvyr/worker/LocalChatModel.java
   - backend/worker/src/main/java/io/tenvyr/worker/WorkspaceTools.java
@@ -27,11 +30,12 @@ sources:
 The opt-in Java worker `tenvyr-harness` runs a local model over an ordinary
 [HTTP agent step](../transports/http-agent-adapter-v1.md). By default it reads
 and searches supplied text. An explicitly configured team worker can inspect
-a [leased checkout](#leased-checkout-tools) and preview a change. Applying
-patches, executing user commands, MCP and delegation remain disabled. Codex App Server and
+a [leased checkout](#leased-checkout-tools) and preview a change. Additional
+opt-in tools support approved replacements, one fixed whitespace check, a
+summary-only second opinion and a trusted stdio lookup. Codex App Server and
 the other external runtimes keep their existing behavior. See the
-[Phase 3 plan](../../plans/active/multi-agent-orchestrator/PHASE_3.md) for
-the remaining work.
+[Phase 3 verification report](../../archive/plans/multi-agent-orchestrator/PHASE_3_REPORT.md)
+for local checks and remaining release limits.
 
 ## Run locally
 
@@ -104,9 +108,10 @@ sh scripts/java-backend.sh control-plane
 
 ## Supplied text tools
 
-The worker accepts a nonblank `goal` and optional `files` object. Additional
-input fields, a connection reference or a conflicting `requestedModelId`
-fail before inference. No host path, environment, callback secret, invocation
+The ordinary step accepts a nonblank `goal` and optional `files` object.
+The summary-only child uses exactly `{"summaryOnly":true,"goal":"..."}`
+and cannot request tools. Extra input fields, a connection reference or
+a conflicting `requestedModelId` fail before inference. No host path, environment, callback secret, invocation
 metadata or context bundle is supplied to the model. The first user message
 contains the goal and sorted logical names. A model can include retrieved
 data in its final answer.
@@ -159,9 +164,13 @@ Shared mode reads only the selected directory in the owner's working tree.
 | `read_file` | Relative `path`, optional inclusive `startLine` and `endLine` from 1. Up to 200 lines and 8 KiB of text, with whole-file SHA-256, line range and truncation flag. |
 | `search` | Single-line, case-sensitive literal `query` up to 256 UTF-8 bytes. Sorted path and line matches, up to 50 excerpts of 512 bytes. Scans at most 4,096 entries and 8 MiB. Check `truncated` before assuming coverage. |
 | `diff` | One tracked `path` at the repository root or below it. Compares a regular blob at the lease's pinned commit with the current file. Returns a single contiguous hunk, byte hashes and line counts. |
+| `apply_patch` | Same argument shape as `preview_patch`. Requires an unchanged tracked file and an isolated Git worktree. |
+| `check_patch` | Relative `path`. A fixed Go check counts lines with trailing spaces or tabs. No shell, project scripts, environment inheritance or network calls. |
+| `delegate` | One single-line `summary` of at most 1024 bytes, without template delimiters. The operator can inspect the exact summary first. |
+| `mcp_lookup` | Single-line `query` of at most 256 bytes. Requires a pinned [local server](#trusted-stdio-lookup). |
 | `preview_patch` | One existing `path`, `expectedSha256` from the read and proposed replacement `text`. Rechecks the snapshot, rejects stale bytes and reports changes since the base when available. No file is written. |
 
-Diff and preview accept small files up to 8 KiB. When a Git base is
+Diff, replacement and preview accept small files up to 8 KiB. When a Git base is
 available the path must exist there as a regular file. Diff requires a
 workspace rooted at the repository. The launcher opens components relative
 to pinned directory descriptors and refuses symlinks, multiply linked files,
@@ -180,15 +189,20 @@ argument object. The server checks the frozen HTTP descriptor, input, active
 worker manifest, lease owner, deadlines, configured source root and the same
 checkout lock used by native executors. Only the worker role can call tools.
 Configured `executor_action` rules match agent `tenvyr-harness` and executor
-`agent:tenvyr-harness`. Both `DENY` and `REQUIRE_APPROVAL` block execution
-in this release. Only explicitly enabled read and preview tools are eligible.
+`agent:tenvyr-harness`. An optional nonempty `tools` list narrows an
+`executor_action` rule. First matching rule wins. A denial blocks access.
+A requirement for approval pauses that call. The last four opt-in operations
+(`apply_patch`, `check_patch`, `delegate` and `mcp_lookup`) always need human
+approval, even when policy would otherwise allow them.
 
 PostgreSQL stores one `harness_tool_calls` row per attempt and call ID.
 The hash binds the validated request, invocation input digest, role, frozen
 executor, workspace identity and policy. A new claim commits before the
 reader starts. Matching completed requests return the original result during
 an active attempt, including after restart. Pending work returns 202 and
-conflicting reuse returns 409. The worker stops on any non-200 response.
+conflicting reuse returns 409. Only the internal tool endpoint accepts
+a 202 pending response. The worker waits 400 ms between polls and resends
+the exact same call without keeping a model request or database lock open.
 The recovery sweep marks claims older than two minutes `UNCERTAIN` and
 never reruns them. Revoked or finished attempts lose access to replay.
 
@@ -197,6 +211,79 @@ source code, until its attempt is deleted. Protect database backups accordingly.
 Successful workers publish one artifact descriptor per unique result with
 a `urn:tenvyr:harness-tool:<call-row-id>` reference. These identifiers carry
 no access rights. Progress includes only tool name, turn and byte count.
+
+## Operator decisions
+
+On **both** services, add individual tool names to
+`TENVYR_HARNESS_WORKSPACE_TOOLS` and restart. Start with an isolated
+worktree under a trusted, single-owner account. Keep the Gateway and
+control plane private. The decision actor is the existing local operator.
+There is no public identity or tenant boundary.
+
+1. Open the run from Attention, or use `tenvyr resume <executionId>` followed
+   by `/status`. Inspect the lease, role, deadline and preview. Treat all
+   displayed source and model text as untrusted.
+2. Choose **Approve once** or **Deny**. In the CLI use `/allow-tool <hash>`
+   or `/deny-tool <hash>` with the full digest. The command key makes a
+   repeated submission return the original receipt. Cancellation, policy
+   changes and stale leases prevent later claims.
+3. Reconnect to inspect the decision and result. An approval lasts at most
+   90 seconds from proposal, subject to earlier execution deadlines. Neither
+   approval nor a pending receipt proves that a change was applied.
+
+Immediately before a replacement, the control plane checks that the approval
+and lease are still valid and Git `HEAD` still matches the pinned revision.
+The Linux launcher opens the destination under a pinned parent directory.
+It compares the expected digest, original inode and contents before replacing
+a non-executable regular file by rename. The replacement preserves ordinary
+permissions. Inspect the isolated diff before any manual transfer. Keep
+other processes out of the worktree. Tenvyr serializes cooperating writers
+but cannot exclude changes by another program running as the same OS user.
+An uncertain claim requires inspection. Never automatically retry it.
+
+Delegation requires room for a second worker in the iteration and in the
+run, with `delegationDepthMax` at least one. One approved request per team
+creates a child execution on the same local agent with only the summary.
+It has a 30-second ceiling, one answer and no tools, account selection,
+workspace, file map or further delegation. The parent receives a bounded
+untrusted summary and an artifact reference. The worker allows two
+concurrent invocations when delegation is enabled. Avoid simultaneous
+parent requests on that worker. Parent cancellation uses the engine's
+orphan sweep.
+
+## Trusted stdio lookup
+
+Enable `mcp_lookup` only for a locally installed, trusted executable.
+Set these values on the control plane. The executable runs with no arguments,
+an empty inherited environment and cwd `/`. The launcher supervises the
+process group. The operator remains responsible for OS isolation. Use a binary
+whose dependencies and network access you control.
+
+| Setting | Required value |
+| --- | --- |
+| `TENVYR_MCP_EXECUTABLE` | Canonical absolute executable path, up to 64 MiB |
+| `TENVYR_MCP_SHA256` | Lowercase SHA-256 of that file |
+| `TENVYR_MCP_SERVER` | Exact `serverInfo.name` |
+| `TENVYR_MCP_LOOKUP_SHA256` | Tenvyr `Json.hash` of the reviewed complete tool definition |
+
+Every approved call opens a fresh newline-delimited JSON-RPC session with
+protocol `2025-06-18`. The sole advertised tool must be `lookup` with
+the closed schema below. Include all advertised fields, including descriptions,
+when pinning the definition.
+
+```json
+{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","minLength":1,"maxLength":256}},"required":["query"]}
+```
+
+Pagination, dynamic catalogs, additional tools, unsolicited requests,
+wrong IDs and malformed frames fail closed. Before launching the peer,
+the server reserves five seconds of wall time from the same account as
+inference. It charges elapsed time and releases the remainder. A short
+allowance prevents dispatch even after approval. Each frame is limited to
+16 KiB and the single text block to 8 KiB of encoded JSON. The
+result is labeled `untrustedText`. Replacing the binary or changing
+the catalog requires fresh operator configuration. An interrupted lookup
+stays uncertain. Removing `mcp_lookup` leaves the other agents available.
 
 ## Model interface and limits
 
@@ -213,10 +300,10 @@ that text.
 
 | Scope | Bounds |
 | --- | --- |
-| Admission | One active invocation, eight queued. The earlier of `deadlineAt` and 120 seconds from handler start bounds the loop. |
+| Admission | One active invocation (two with delegation), eight queued. The earlier of `deadlineAt` and 120 seconds from handler start bounds the loop. |
 | Standalone step | 32 KiB serialized input, 8 KiB goal, 32 files, 8 KiB per JSON-encoded file value, 256 UTF-8 bytes per name. |
 | Leased step | 8 KiB goal and 16 KiB serialized `taskInput`. |
-| Tool | 128 ASCII characters per ID. Encoded arguments are capped at 2 KiB, or 16 KiB for `preview_patch`. Standalone tools take one nonblank value up to 256 UTF-8 bytes. See [leased checkout tools](#leased-checkout-tools) for workspace arguments. |
+| Tool | 128 ASCII characters per ID. Encoded arguments are capped at 2 KiB, or 16 KiB for `preview_patch` and `apply_patch`. Standalone tools take one nonblank value up to 256 UTF-8 bytes. See [leased checkout tools](#leased-checkout-tools) for workspace arguments. |
 | Model | Eight turns including the final answer, at most seven tools. 64 KiB per request or response, 256 KiB cumulative requests and 16 KiB final text. |
 
 Successful tool calls emit `harness.tool` progress with turn, tool name
@@ -231,7 +318,21 @@ submission protocol has no general remote interrupt channel. The engine
 can reject late results after cancellation. Worker deduplication is
 process-local and a restart may repeat inference. Workspace tool calls have
 their own durable ledger. Engine dispatch policy and step reservations still
-apply. The harness has no per-turn spend grant.
+apply. Leased workers reserve a turn before each local model request.
+The default execution allowance is 532480 tokens and 120000 ms. Set
+`TENVYR_HARNESS_BUDGET` on the control plane to a JSON object containing
+`tokens` and `wall_time_ms` before starting a new execution. A configured
+team budget account takes precedence. Each turn requires space for 66560
+tokens (64 KiB request envelope plus 1024 output tokens). A valid reported
+total releases unused token allowance. Missing counters conservatively consume
+the reservation as unknown usage. Wall time is measured by the server.
+A currency ceiling also requires an explicit fixed estimate
+`TENVYR_HARNESS_TURN_MICROS` per turn. No paid service is configured or
+billed by this feature. Missing or rejected settlements stop the loop.
+Recovery closes abandoned reservations. During model requests the leased
+worker checks authority every second. A heartbeat can retry a broken
+connection within its two-second deadline. An explicit denial cancels the
+request immediately. A stopped attempt cannot submit another tool or turn.
 
 ## Verify without a model account
 
@@ -244,6 +345,8 @@ a PEM block from dummy text at runtime.
 `HarnessIntegrationCheck` for a real control plane, signed callbacks and
 a disposable PostgreSQL schema. `HarnessWorkspaceIntegrationCheck` runs the
 planner, harness and verifier against a temporary Git repository, including
-lease revocation, conflicting IDs, a busy writer, control-plane restart and
-policy denial. All use loopback peers. See
+lease revocation, conflicting IDs, a busy writer, control-plane restart,
+exact approvals, stale revisions, child budgets and policy denial.
+`HarnessMcpCheck` exercises a disposable stdio peer, catalogue changes,
+cancellation, timeouts and disconnection. All use local peers. See
 [backend verification](../../development/java-backend.md) for prerequisites.
