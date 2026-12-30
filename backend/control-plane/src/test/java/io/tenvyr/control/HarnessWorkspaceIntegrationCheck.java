@@ -184,7 +184,7 @@ public final class HarnessWorkspaceIntegrationCheck {
             try(exchange) {
                 byte[] body=exchange.getRequestBody().readAllBytes();
                 JsonNode request=parse(new String(body,StandardCharsets.UTF_8));
-                byte[] bytes=stringify(baseline==null ? model(request) : baseline.reply(request,body.length)).getBytes(StandardCharsets.UTF_8);
+                byte[] bytes=stringify(baseline==null ? model(request) : baseline.reply(request,body)).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type","application/json");
                 exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
             } catch(Throwable e){modelError.set(e);read.countDown();}

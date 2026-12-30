@@ -96,11 +96,14 @@ public final class Harness implements Worker.Agent {
             prompt = Json.object("goal", input.get("goal"), "files", paths);
         }
 
-        ArrayNode messages = Json.array(Json.object("role", "system", "content", INSTRUCTIONS),
-            Json.object("role", "user", "content", Json.stringify(prompt)));
-        ObjectNode request = Json.object("model", modelId, "stream", false, "max_tokens", 1024, "messages", messages);
+        // LocalChatModel serializes in insertion order. Keep the goal and per-turn limit after the stable prefix.
+        ObjectNode request = Json.object("model", modelId, "stream", false);
         if (leased) request.set("tools", workspace.schema.tools());
         else if (!summaryOnly && !tools.isEmpty()) request.set("tools", tools);
+        ArrayNode messages = request.putArray("messages");
+        messages.add(Json.object("role", "system", "content", INSTRUCTIONS));
+        messages.add(Json.object("role", "user", "content", Json.stringify(prompt)));
+        request.put("max_tokens", 1024);
         Set<String> ids = new HashSet<>();
         ArrayNode artifacts = Json.array();
         ObjectNode usage = Json.object();

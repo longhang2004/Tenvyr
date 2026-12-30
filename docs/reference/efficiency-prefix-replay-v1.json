@@ -1,0 +1,91 @@
+{
+  "schemaVersion" : 1,
+  "reproduce" : "pnpm --silent backend:baseline",
+  "sourceRevision" : "608af9db6bcd209b38ea7eb010ba754a43b4b2c6",
+  "provider" : "scripted-loopback",
+  "model" : "scripted-chat-v1",
+  "tokenUsage" : "scripted, input includes cache reads",
+  "connectionRevision" : "b614c6f14ef322c5b98f95bc6135c963d7da19f551b5796affa974d021090104",
+  "tasks" : [ {
+    "scenario" : "REPEAT",
+    "acceptance" : "Two distinct reads agree with the pinned line",
+    "accepted" : true,
+    "requestBytes" : [ 3010, 3503, 3996 ],
+    "attempts" : [ {
+      "role" : "planner",
+      "outcome" : "success",
+      "durationMs" : 24
+    }, {
+      "role" : "worker",
+      "outcome" : "success",
+      "durationMs" : 1547,
+      "inputTokens" : 600,
+      "outputTokens" : 36,
+      "cachedInputTokens" : 128,
+      "cacheWriteTokens" : 64
+    }, {
+      "role" : "verifier",
+      "outcome" : "success",
+      "durationMs" : 153
+    } ]
+  }, {
+    "scenario" : "EDIT",
+    "acceptance" : "Reviewed patch matches exact bytes in the isolated checkout only",
+    "accepted" : true,
+    "requestBytes" : [ 3001, 3619 ],
+    "attempts" : [ {
+      "role" : "planner",
+      "outcome" : "success",
+      "durationMs" : 298
+    }, {
+      "role" : "worker",
+      "outcome" : "success",
+      "durationMs" : 1455,
+      "inputTokens" : 300,
+      "outputTokens" : 20,
+      "cachedInputTokens" : 64,
+      "cacheWriteTokens" : 64
+    }, {
+      "role" : "verifier",
+      "outcome" : "success",
+      "durationMs" : 43
+    } ]
+  }, {
+    "scenario" : "HANDOFF",
+    "acceptance" : "Verifier receives the worker's exact count",
+    "accepted" : true,
+    "requestBytes" : [ 3021, 3514 ],
+    "attempts" : [ {
+      "role" : "planner",
+      "outcome" : "success",
+      "durationMs" : 23
+    }, {
+      "role" : "worker",
+      "outcome" : "success",
+      "durationMs" : 827,
+      "inputTokens" : 300,
+      "outputTokens" : 20,
+      "cachedInputTokens" : 64,
+      "cacheWriteTokens" : null
+    }, {
+      "role" : "verifier",
+      "outcome" : "success",
+      "durationMs" : 28
+    } ]
+  } ],
+  "acceptedTasks" : 3,
+  "appliedAttempts" : 9,
+  "modelAttempts" : 3,
+  "excludedAttempts" : 0,
+  "duplicateRows" : 0,
+  "reported" : {
+    "durationMs" : 9,
+    "inputTokens" : 3,
+    "outputTokens" : 3,
+    "cachedInputTokens" : 3,
+    "cacheWriteTokens" : 2
+  },
+  "cachedInputShare" : 0.21333333333333335,
+  "uncachedInputPerAcceptedTask" : 314.6666666666667,
+  "staticPrefixBytes" : 2885
+}

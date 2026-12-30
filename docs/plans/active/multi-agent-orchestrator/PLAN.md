@@ -19,7 +19,8 @@ sources:
 for the approved tool profiles and Docker build limitation. Live subscription
 validation remains an optional separate check. Phase 4A has a
 [reproducible baseline](../../../architecture/executors/invocation-efficiency.md#phase-4a-workload).
-Phases 4B–4D and 5 remain planned.
+Phase 4B has a [measured replay](../../../architecture/executors/invocation-efficiency.md#phase-4b-prompt-prefix).
+Phases 4C–4D and 5 remain planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -213,10 +214,9 @@ prompt construction. Use `ContextDomain`, `WorkbenchProjectionService` and
 1. **Measure, completed locally.** Run `pnpm --silent backend:baseline` for
    the [frozen workload](../../../reference/efficiency-baseline-v1.json).
    Scripted reports verify accounting. Live comparisons remain part of 4D.
-2. **Prompt layout, 3–4 days.** Order stable instructions and tool definitions
-   deterministically. Append changing goals, diffs and tool results last.
-   Exclude request IDs and timestamps from reusable prefixes. Preserve the
-   exact safety instructions. Pin model and connection during comparisons.
+2. **Prompt layout, completed locally.** The [pinned replay](../../../reference/efficiency-prefix-replay-v1.json)
+   verifies a stable prefix through the system message. Changes to tool
+   permissions or safety instructions must change that prefix.
 3. **Selective context, 3–5 days.** Retrieve only authorized files and
    artifacts, bound long tool output, summarize old turns with provenance.
    Give project memory explicit opt-in, view, edit, deletion and invalidation

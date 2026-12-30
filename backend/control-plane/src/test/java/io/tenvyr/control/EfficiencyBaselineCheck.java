@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.node.*;
 import io.tenvyr.control.authority.ContextDomain;
 import io.tenvyr.control.runtime.WorkbenchProjectionService;
 import io.tenvyr.platform.Db;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
 import static io.tenvyr.control.HarnessWorkspaceIntegrationCheck.*;
@@ -32,9 +33,21 @@ public final class EfficiencyBaselineCheck {
     private volatile Scenario scenario;
     private final ArrayNode requestBytes = array();
 
-    JsonNode reply(JsonNode request, int bodyBytes) {
+    private byte[] prefix;
+
+    JsonNode reply(JsonNode request, byte[] body) {
         expect(MODEL.equals(request.path("model").asText()), "Pinned model");
-        requestBytes.add(bodyBytes);
+        // Compare the actual HTTP bytes through the system message on every turn and task.
+        String wire = new String(body, StandardCharsets.UTF_8);
+        int end = wire.indexOf("," + stringify(request.at("/messages/1")));
+        expect(end > 0 && "user".equals(request.at("/messages/1/role").asText()), "User message boundary");
+        String header = wire.substring(0, end);
+        expect(header.contains("\"tools\":" + stringify(request.get("tools")))
+            && header.endsWith(stringify(request.at("/messages/0"))), "Tools and system before user data");
+        byte[] current = header.getBytes(StandardCharsets.UTF_8);
+        if (prefix == null) prefix = current;
+        expect(Arrays.equals(prefix, current), "Stable HTTP prefix across all seven requests");
+        requestBytes.add(body.length);
         int turn = requestBytes.size();
         JsonNode messages = request.path("messages");
         var message = object("role","assistant");
@@ -99,7 +112,7 @@ public final class EfficiencyBaselineCheck {
             }
             record(task,db.exists("SELECT 1 FROM coordination_runs WHERE \"executionId\"=? AND phase='ACCEPTED'",execution),rows);
         }
-        var output = report();
+        var output = report().put("staticPrefixBytes",prefix.length);
         expect(attempts == 9 && workers == 3 && accepted == 3 && excluded == 0 && duplicates == 0, "Complete workload");
         expect(coverage.equals(object("durationMs",9,"inputTokens",3,"outputTokens",3,"cachedInputTokens",3,"cacheWriteTokens",2))
             && input == 1200 && cached == 256, "Persisted usage and timing");
