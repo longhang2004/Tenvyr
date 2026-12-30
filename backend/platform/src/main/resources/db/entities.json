@@ -1602,6 +1602,33 @@
     ]
   },
   {
+    "table": "harness_project_memory",
+    "class": "HarnessProjectMemoryEntity",
+    "source": "services/orchestrator/src/entities/harness-project-memory.entity.ts",
+    "columns": [
+      {
+        "name": "workspaceId",
+        "type": "uuid",
+        "nullable": false,
+        "sourceDecorator": "PrimaryColumn",
+        "primary": true
+      },
+      {
+        "name": "scopeHash",
+        "type": "varchar",
+        "nullable": false,
+        "sourceDecorator": "Column",
+        "length": 64
+      },
+      {
+        "name": "summary",
+        "type": "jsonb",
+        "nullable": true,
+        "sourceDecorator": "Column"
+      }
+    ]
+  },
+  {
     "table": "harness_tool_calls",
     "class": "HarnessToolCallEntity",
     "source": "services/orchestrator/src/entities/harness-tool-call.entity.ts",

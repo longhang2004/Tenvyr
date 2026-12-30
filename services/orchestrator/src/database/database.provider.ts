@@ -63,6 +63,7 @@ import { CodexAccounts1722270028000 } from "./migrations/1722270028000-CodexAcco
 import { HarnessApprovals1722270030000 } from "./migrations/1722270030000-HarnessApprovals";
 import { HarnessProjectMemory1722270031000 } from "./migrations/1722270031000-HarnessProjectMemory";
 import { HarnessToolCalls1722270029000 } from "./migrations/1722270029000-HarnessToolCalls";
+import { HarnessProjectMemoryEntity } from "../entities/harness-project-memory.entity";
 import { HarnessToolCallEntity } from "../entities/harness-tool-call.entity";
 import { ModelSourceEntity } from "../entities/model-source.entity";
 import { WorkspaceExecutionEntity } from "../entities/workspace-execution.entity";
@@ -121,6 +122,7 @@ export function databaseOptions(
       WorkspaceExecutionEntity,
       HandoffEntity,
       WorkspaceReleaseLockEntity,
+      HarnessProjectMemoryEntity,
       HarnessToolCallEntity,
     ],
     migrations: [

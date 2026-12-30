@@ -2341,6 +2341,7 @@
         "backend/platform/src/main/resources/db/HarnessApprovals1722270030000.up.json",
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMemory.java",
         "backend/platform/src/main/resources/db/HarnessProjectMemory1722270031000.up.json",
+        "services/orchestrator/src/entities/harness-project-memory.entity.ts",
         "services/orchestrator/src/database/migrations/1722270031000-HarnessProjectMemory.ts",
         "services/orchestrator/src/database/migrations/1722270030000-HarnessApprovals.ts",
         "frontend/src/app/runs/[executionId]/page.tsx",
