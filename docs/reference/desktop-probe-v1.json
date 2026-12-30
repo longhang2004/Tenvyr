@@ -1,0 +1,178 @@
+{
+  "schemaVersion": 1,
+  "reproduce": "pnpm --silent desktop:probe",
+  "arch": "x64",
+  "kernel": "6.18.64",
+  "javaOptions": "-XX:ActiveProcessorCount=2 -Xmx256m",
+  "java": "openjdk 21.0.13.1 2026-11-17 LTS",
+  "postgres": "postgres (PostgreSQL) 16.4",
+  "git": "git version 2.47.3",
+  "node": "v24.22.3",
+  "payloadBytes": {
+    "control-plane": 38316641,
+    "executor-host": 19070440,
+    "gateway": 22231656,
+    "launcher": 3740526
+  },
+  "samples": [
+    {
+      "initdbMs": 4415,
+      "databaseMs": 177,
+      "coldReadyMs": 10340,
+      "proofMs": 35196,
+      "restartReadyMs": 9675,
+      "gatewayReadMs": 6457,
+      "ports": [
+        3001,
+        3002,
+        5432
+      ],
+      "portsWithGateway": [
+        3000,
+        3001,
+        3002,
+        5432
+      ],
+      "ready": {
+        "postgres": {
+          "rssKiB": 52960,
+          "pssKiB": 22175
+        },
+        "executor-host": {
+          "rssKiB": 68416,
+          "pssKiB": 56552
+        },
+        "control-plane": {
+          "rssKiB": 133012,
+          "pssKiB": 121148
+        }
+      },
+      "accepted": {
+        "postgres": {
+          "rssKiB": 82532,
+          "pssKiB": 30870
+        },
+        "executor-host": {
+          "rssKiB": 132464,
+          "pssKiB": 119279
+        },
+        "control-plane": {
+          "rssKiB": 159044,
+          "pssKiB": 145844
+        }
+      },
+      "gateway": {
+        "rssKiB": 113752,
+        "pssKiB": 97622
+      },
+      "attempts": 3,
+      "phase": "ACCEPTED"
+    },
+    {
+      "initdbMs": 4971,
+      "databaseMs": 141,
+      "coldReadyMs": 8766,
+      "proofMs": 39730,
+      "restartReadyMs": 6924,
+      "gatewayReadMs": 6347,
+      "ports": [
+        3001,
+        3002,
+        5432
+      ],
+      "portsWithGateway": [
+        3000,
+        3001,
+        3002,
+        5432
+      ],
+      "ready": {
+        "postgres": {
+          "rssKiB": 52868,
+          "pssKiB": 22122
+        },
+        "executor-host": {
+          "rssKiB": 64772,
+          "pssKiB": 52876
+        },
+        "control-plane": {
+          "rssKiB": 126872,
+          "pssKiB": 114976
+        }
+      },
+      "accepted": {
+        "postgres": {
+          "rssKiB": 69880,
+          "pssKiB": 28722
+        },
+        "executor-host": {
+          "rssKiB": 140960,
+          "pssKiB": 127765
+        },
+        "control-plane": {
+          "rssKiB": 168880,
+          "pssKiB": 155672
+        }
+      },
+      "gateway": {
+        "rssKiB": 109944,
+        "pssKiB": 93814
+      },
+      "attempts": 3,
+      "phase": "ACCEPTED"
+    },
+    {
+      "initdbMs": 3095,
+      "databaseMs": 247,
+      "coldReadyMs": 10889,
+      "proofMs": 43617,
+      "restartReadyMs": 8343,
+      "gatewayReadMs": 6365,
+      "ports": [
+        3001,
+        3002,
+        5432
+      ],
+      "portsWithGateway": [
+        3000,
+        3001,
+        3002,
+        5432
+      ],
+      "ready": {
+        "postgres": {
+          "rssKiB": 52816,
+          "pssKiB": 22099
+        },
+        "executor-host": {
+          "rssKiB": 68488,
+          "pssKiB": 56592
+        },
+        "control-plane": {
+          "rssKiB": 125924,
+          "pssKiB": 114028
+        }
+      },
+      "accepted": {
+        "postgres": {
+          "rssKiB": 62244,
+          "pssKiB": 21834
+        },
+        "executor-host": {
+          "rssKiB": 146404,
+          "pssKiB": 133222
+        },
+        "control-plane": {
+          "rssKiB": 167240,
+          "pssKiB": 154046
+        }
+      },
+      "gateway": {
+        "rssKiB": 112160,
+        "pssKiB": 96062
+      },
+      "attempts": 3,
+      "phase": "ACCEPTED"
+    }
+  ]
+}

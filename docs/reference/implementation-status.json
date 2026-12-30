@@ -2414,6 +2414,33 @@
         "The CLI and Workbench show authorized change metadata only. Tool evidence may be unavailable. Codex App Server stays read-only.",
         "Warm CLI verification used a temporary PostgreSQL cluster, Java gateway and control plane, Go launcher and an offline native writer. No paid provider was contacted."
       ]
+    },
+    {
+      "id": "desktop-packaging-probe",
+      "status": "implemented",
+      "sources": [
+        "package.json",
+        "scripts/desktop-probe.sh",
+        "scripts/desktop-probe.mjs",
+        "scripts/java-backend.sh",
+        "backend/executor-host/src/test/java/io/tenvyr/executorhost/FakeProcess.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/engine/KafkaAgentAdapter.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/engine/DispatchOutboxService.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkspaceExecutionService.java"
+      ],
+      "tests": [
+        "scripts/desktop-probe.mjs",
+        "backend/control-plane/src/test/java/io/tenvyr/control/NativeRuntimeIntegrationCheck.java"
+      ],
+      "docs": [
+        "docs/operations/desktop-packaging.md",
+        "docs/operations/local-development.md"
+      ],
+      "limitations": [
+        "Three fresh data directories in one isolated Linux environment share the host kernel and page cache. Measurements cover backend processes with an offline CLI fixture.",
+        "The tested path requires PostgreSQL. Kafka transports still require a broker. Storage replacement and crash recovery parity remain unverified.",
+        "The desktop shell, service ownership, platform installers and upgrades remain planned. Server and CLI entry points are unchanged."
+      ]
     }
   ],
   "backend_migration": {

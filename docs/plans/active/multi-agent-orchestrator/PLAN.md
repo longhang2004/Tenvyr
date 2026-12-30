@@ -22,7 +22,8 @@ validation remains an optional separate check. Phase 4A has a
 Phase 4B has a [measured replay](../../../architecture/executors/invocation-efficiency.md#phase-4b-prompt-prefix).
 Phase 4C adds [selective context and project memory](../../../architecture/workers/tenvyr-harness.md#selective-context-and-project-memory).
 Phase 4D adds [usage reporting and a paired replay](../../../architecture/executors/invocation-efficiency.md#phase-4d-paired-replay).
-Phase 5 remains planned.
+Phase 5A has [Linux runtime measurements and a storage decision](../../../operations/desktop-packaging.md).
+Phases 5B–5D remain planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -239,11 +240,11 @@ Use the [Tauri Next.js guide](https://v2.tauri.app/start/frontend/nextjs/),
 `frontend/next.config.js`, `frontend/src/app/api/fs/dirs/route.ts` and
 [local development](../../../operations/local-development.md).
 
-1. **Packaging spike, 3–5 days.** Measure cold start, resident memory and
-   dependencies on a clean machine. Test the smallest existing Java/Go stack
-   over loopback. Inventory PostgreSQL, Redis and Kafka requirements. Decide
-   whether standalone storage is justified only after proving transaction,
-   recovery and concurrency parity. Do not assume SQLite is a drop-in change.
+1. **Packaging spike, completed locally.** The [three isolated Linux runs](../../../reference/desktop-probe-v1.json)
+   measure cold start and resident memory through native team completion.
+   [Retain PostgreSQL](../../../operations/desktop-packaging.md#storage-decision)
+   until an alternative demonstrates transaction, recovery and concurrency
+   parity. A clean installation on each target OS remains a distribution gate.
 2. **Desktop shell, 4–6 days.** Share React views and the typed client.
    Move required server routes and rewrites behind explicit local APIs before
    static export. Use Tauri for native folder selection, lifecycle and

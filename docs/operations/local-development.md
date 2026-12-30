@@ -3,7 +3,7 @@ title: Local Development
 status: current
 audience:
   - developer
-last_verified: 2026-10-15
+last_verified: 2026-12-30
 sources:
   - package.json
   - docker-compose.yml
@@ -34,6 +34,12 @@ pnpm install --frozen-lockfile
 python3 -m venv .venv
 .venv/bin/pip install -e 'sdks/python-worker[dev]'
 ```
+
+## Measure the local backend
+
+Use the [desktop packaging probe](desktop-packaging.md#reproduce) for three
+isolated Linux runs with a disposable PostgreSQL cluster and a native CLI
+fixture. It runs independently of `pnpm dev` and Docker Compose.
 
 ## Start the stack
 
