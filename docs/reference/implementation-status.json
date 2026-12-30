@@ -1684,6 +1684,10 @@
       "status": "implemented",
       "sources": [
         "backend/control-plane/src/main",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/EfficiencyMetrics.java",
+        "frontend/src/app/runs/[executionId]/UsageBreakdown.tsx",
+        "frontend/src/app/runs/[executionId]/EfficiencyTab.tsx",
         "scripts/backend-checks.sh",
         "backend/worker/src/main/java/io/tenvyr/worker/Harness.java",
         "services/orchestrator/src/domain/context-bundle.ts",
@@ -1702,6 +1706,8 @@
         "frontend/src/lib/tenvyr-api/types.ts"
       ],
       "tests": [
+        "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyProjectionCheck.java",
+        "frontend/src/lib/tenvyr-api/efficiency.test.mjs",
         "backend/control-plane/src/test/java/io/tenvyr/control/engine/EngineIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/ControlIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java",
@@ -1717,10 +1723,11 @@
       ],
       "docs": [
         "docs/architecture/executors/invocation-efficiency.md",
-        "docs/architecture/workers/tenvyr-harness.md"
+        "docs/architecture/workers/tenvyr-harness.md",
+        "docs/architecture/workbench.md"
       ],
       "limitations": [
-        "The Phase 4A loopback workload uses scripted token reports. Live cache savings require separate provider measurements.",
+        "The Phase 4D cold and warm pairs use scripted token counts. Provider savings require live measurements. Runtime-reported API bills are optional and estimates do not establish billed cost.",
         "Projection cache is process-local and disposable; restart starts empty (PostgreSQL attempts + Capsule remain the durable record)",
         "Artifact resolution still executes per claim (resolved references are a load-bearing fingerprint input)",
         "Workspace dirty CONTENT is not hashed (dirty flag participates; no production path projects file bytes into the envelope)",
@@ -1734,6 +1741,7 @@
           "backend/control-plane/src/main"
         ],
         "checks": [
+          "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyProjectionCheck.java",
           "backend/control-plane/src/test/java/io/tenvyr/control/engine/EngineIntegrationCheck.java",
           "backend/control-plane/src/test/java/io/tenvyr/control/ControlIntegrationCheck.java",
           "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java",

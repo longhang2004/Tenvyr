@@ -1,0 +1,199 @@
+{
+  "schemaVersion" : 1,
+  "reproduce" : "pnpm --silent backend:baseline --paired",
+  "pairs" : 3,
+  "boundary" : "Cold starts with an empty peer prefix. Warm checks the retained prefix on the same connection.",
+  "tokenUsage" : "Fixed scripted counters. No live provider or billing measurements.",
+  "cold" : {
+    "schemaVersion" : 1,
+    "sourceRevision" : "608af9db6bcd209b38ea7eb010ba754a43b4b2c6",
+    "provider" : "scripted-loopback",
+    "model" : "scripted-chat-v1",
+    "tokenUsage" : "scripted, input includes cache reads",
+    "connectionRevision" : "b614c6f14ef322c5b98f95bc6135c963d7da19f551b5796affa974d021090104",
+    "tasks" : [ {
+      "scenario" : "REPEAT",
+      "acceptance" : "Two distinct reads agree with the pinned line",
+      "accepted" : true,
+      "requestBytes" : [ 3010, 3503, 3996 ],
+      "attempts" : [ {
+        "role" : "planner",
+        "outcome" : "success",
+        "durationMs" : 112
+      }, {
+        "role" : "worker",
+        "outcome" : "success",
+        "durationMs" : 2786,
+        "inputTokens" : 600,
+        "outputTokens" : 36,
+        "cachedInputTokens" : 128,
+        "cacheWriteTokens" : 64
+      }, {
+        "role" : "verifier",
+        "outcome" : "success",
+        "durationMs" : 89
+      } ],
+      "latencyMs" : 8497
+    }, {
+      "scenario" : "EDIT",
+      "acceptance" : "Reviewed patch matches exact bytes in the isolated checkout only",
+      "accepted" : true,
+      "requestBytes" : [ 3001, 3619 ],
+      "attempts" : [ {
+        "role" : "planner",
+        "outcome" : "success",
+        "durationMs" : 29
+      }, {
+        "role" : "worker",
+        "outcome" : "success",
+        "durationMs" : 2476,
+        "inputTokens" : 300,
+        "outputTokens" : 20,
+        "cachedInputTokens" : 64,
+        "cacheWriteTokens" : 64
+      }, {
+        "role" : "verifier",
+        "outcome" : "success",
+        "durationMs" : 34
+      } ],
+      "latencyMs" : 6312
+    }, {
+      "scenario" : "HANDOFF",
+      "acceptance" : "Verifier receives the worker's exact count",
+      "accepted" : true,
+      "requestBytes" : [ 3021, 3514 ],
+      "attempts" : [ {
+        "role" : "planner",
+        "outcome" : "success",
+        "durationMs" : 34
+      }, {
+        "role" : "worker",
+        "outcome" : "success",
+        "durationMs" : 1204,
+        "inputTokens" : 300,
+        "outputTokens" : 20,
+        "cachedInputTokens" : 64,
+        "cacheWriteTokens" : null
+      }, {
+        "role" : "verifier",
+        "outcome" : "success",
+        "durationMs" : 39
+      } ],
+      "latencyMs" : 4484
+    } ],
+    "acceptedTasks" : 3,
+    "appliedAttempts" : 9,
+    "modelAttempts" : 3,
+    "excludedAttempts" : 0,
+    "duplicateRows" : 0,
+    "reported" : {
+      "durationMs" : 9,
+      "inputTokens" : 3,
+      "outputTokens" : 3,
+      "cachedInputTokens" : 3,
+      "cacheWriteTokens" : 2
+    },
+    "cachedInputShare" : 0.21333333333333335,
+    "uncachedInputPerAcceptedTask" : 314.6666666666667,
+    "staticPrefixBytes" : 2885,
+    "memory" : false,
+    "compaction" : false,
+    "meanTaskLatencyMs" : 6431.0
+  },
+  "warm" : {
+    "schemaVersion" : 1,
+    "sourceRevision" : "608af9db6bcd209b38ea7eb010ba754a43b4b2c6",
+    "provider" : "scripted-loopback",
+    "model" : "scripted-chat-v1",
+    "tokenUsage" : "scripted, input includes cache reads",
+    "connectionRevision" : "b614c6f14ef322c5b98f95bc6135c963d7da19f551b5796affa974d021090104",
+    "tasks" : [ {
+      "scenario" : "REPEAT",
+      "acceptance" : "Two distinct reads agree with the pinned line",
+      "accepted" : true,
+      "requestBytes" : [ 3010, 3503, 3996 ],
+      "attempts" : [ {
+        "role" : "planner",
+        "outcome" : "success",
+        "durationMs" : 256
+      }, {
+        "role" : "worker",
+        "outcome" : "success",
+        "durationMs" : 2243,
+        "inputTokens" : 600,
+        "outputTokens" : 36,
+        "cachedInputTokens" : 128,
+        "cacheWriteTokens" : 64
+      }, {
+        "role" : "verifier",
+        "outcome" : "success",
+        "durationMs" : 46
+      } ],
+      "latencyMs" : 6217
+    }, {
+      "scenario" : "EDIT",
+      "acceptance" : "Reviewed patch matches exact bytes in the isolated checkout only",
+      "accepted" : true,
+      "requestBytes" : [ 3001, 3619 ],
+      "attempts" : [ {
+        "role" : "planner",
+        "outcome" : "success",
+        "durationMs" : 48
+      }, {
+        "role" : "worker",
+        "outcome" : "success",
+        "durationMs" : 2229,
+        "inputTokens" : 300,
+        "outputTokens" : 20,
+        "cachedInputTokens" : 64,
+        "cacheWriteTokens" : 64
+      }, {
+        "role" : "verifier",
+        "outcome" : "success",
+        "durationMs" : 64
+      } ],
+      "latencyMs" : 6471
+    }, {
+      "scenario" : "HANDOFF",
+      "acceptance" : "Verifier receives the worker's exact count",
+      "accepted" : true,
+      "requestBytes" : [ 3021, 3514 ],
+      "attempts" : [ {
+        "role" : "planner",
+        "outcome" : "success",
+        "durationMs" : 30
+      }, {
+        "role" : "worker",
+        "outcome" : "success",
+        "durationMs" : 2253,
+        "inputTokens" : 300,
+        "outputTokens" : 20,
+        "cachedInputTokens" : 64,
+        "cacheWriteTokens" : null
+      }, {
+        "role" : "verifier",
+        "outcome" : "success",
+        "durationMs" : 74
+      } ],
+      "latencyMs" : 6870
+    } ],
+    "acceptedTasks" : 3,
+    "appliedAttempts" : 9,
+    "modelAttempts" : 3,
+    "excludedAttempts" : 0,
+    "duplicateRows" : 0,
+    "reported" : {
+      "durationMs" : 9,
+      "inputTokens" : 3,
+      "outputTokens" : 3,
+      "cachedInputTokens" : 3,
+      "cacheWriteTokens" : 2
+    },
+    "cachedInputShare" : 0.21333333333333335,
+    "uncachedInputPerAcceptedTask" : 314.6666666666667,
+    "staticPrefixBytes" : 2885,
+    "memory" : false,
+    "compaction" : false,
+    "meanTaskLatencyMs" : 6519.333333333333
+  }
+}

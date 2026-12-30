@@ -4,8 +4,11 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/EfficiencyMetrics.java
+  - frontend/src/app/runs/[executionId]/UsageBreakdown.tsx
+  - frontend/src/lib/tenvyr-api/efficiency.test.mjs
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccounts.java
   - frontend/src/app/runtimes/CodexAccounts.tsx
   - services/orchestrator/src/services/workbench-projection.service.ts
@@ -52,6 +55,21 @@ Tenvyr and leaves provider-side credentials under Codex control.
 The execution projection includes `quotaPaused` for affected connections and
 `attempts[].codexAccountAlias` for managed attempts. **Evidence & Attempts**
 shows which alias was selected. See [quota behavior and isolation](./executors/native-integrations.md#managed-codex-accounts).
+
+## Efficiency tab
+
+Open a run and choose **Efficiency**. The usage table separates roles,
+runtime providers and models. Check coverage before comparing groups.
+For example, 1/2 cache reads means only one of two attempts reported a
+count. A missing count leaves the total unknown, while a reported zero
+counts toward coverage. Requested models remain labelled even when the
+runtime omits its observed model.
+
+API charges, sourced cost estimates and account-wide subscription quota
+are separate. Quota percentages can include activity from other runs.
+See [usage accounting](./executors/invocation-efficiency.md#workbench-usage-accounting)
+for counter semantics and the [paired replay](./executors/invocation-efficiency.md#phase-4d-paired-replay)
+for reproducible checks.
 
 ## Leased tool requests
 

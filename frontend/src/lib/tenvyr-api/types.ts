@@ -569,6 +569,13 @@ export type WorkbenchAttemptEfficiencyV1 = {
 /** P3: bounded execution-level efficiency aggregate (real data only —
  *  absent bundles/usage are counted, never invented). */
 export type WorkbenchEfficiencyAggregateV1 = {
+  usageGroups?: UsageGroup[];
+  subscriptionQuotas?: {
+    alias: string;
+    checkedAt: string | null;
+    primaryUsed: number | null;
+    secondaryUsed: number | null;
+  }[];
   attemptCount: number;
   bundleAttempts: number;
   bundlesReused: number;
@@ -578,6 +585,29 @@ export type WorkbenchEfficiencyAggregateV1 = {
   providerCacheHitAttempts: number;
   runtimeDurationMs: number | null;
   truncated: boolean;
+};
+
+export type UsageGroup = {
+  role: string;
+  provider: string;
+  model: string | null;
+  modelSource: "observed" | "requested" | "unknown";
+  inputSemantics: "inclusive" | "separate" | "unknown";
+  attemptCount: number;
+  coverage: Record<
+    "compatible" | "inputTokens" | "cachedInputTokens" | "cacheWriteTokens" |
+    "outputTokens" | "billedApiUsd" | "estimatedUsd",
+    number
+  >;
+  inclusiveInputTokens: number | null;
+  cachedInputTokens: number | null;
+  cacheWriteTokens: number | null;
+  uncachedInputTokens: number | null;
+  outputTokens: number | null;
+  cachedInputShare: number | null;
+  billedApiUsd: number | null;
+  estimatedUsd: number | null;
+  estimateSource: string | null;
 };
 
 export type ArtifactRefV1 = {

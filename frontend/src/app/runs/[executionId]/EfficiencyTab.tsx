@@ -1,5 +1,6 @@
 "use client";
 
+import { UsageBreakdown } from "./UsageBreakdown.tsx";
 import { BarChart3 } from "lucide-react";
 import type {
   AttemptSummaryV1,
@@ -109,6 +110,8 @@ export function EfficiencyTab({
             </div>
           </div>
 
+          <UsageBreakdown aggregate={efficiencyAggregate} />
+
           <div className="card">
             <h4 style={{ fontSize: "0.9rem", marginBottom: "0.5rem" }}>
               Per-attempt efficiency evidence
@@ -130,7 +133,7 @@ export function EfficiencyTab({
                       <th>Context Bundle</th>
                       <th>Projected</th>
                       <th>Session</th>
-                      <th>Usage (input / cached / output)</th>
+                      <th>Reported input / cached / output</th>
                       <th>Duration</th>
                     </tr>
                   </thead>

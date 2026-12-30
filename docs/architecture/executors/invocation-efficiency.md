@@ -6,6 +6,12 @@ audience:
   - operator
 last_verified: 2026-12-30
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/EfficiencyMetrics.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyProjectionCheck.java
+  - frontend/src/app/runs/[executionId]/UsageBreakdown.tsx
+  - frontend/src/lib/tenvyr-api/efficiency.test.mjs
+  - docs/reference/efficiency-paired-v1.json
+  - scripts/backend-capsule-oracle.mjs
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMemory.java
   - backend/control-plane/src/test/java/io/tenvyr/control/HarnessMemoryCheck.java
   - backend/worker/src/main/java/io/tenvyr/worker/WorkspaceTools.java
@@ -174,6 +180,90 @@ and 256 cache reads in every run, with coverage of 3/3 model attempts.
 Only 2/3 reported cache writes. The handoff left writes unknown. These
 measurements establish request sizes and correctness on this fixture.
 Timing varies, and scripted counts cannot establish provider savings.
+
+## Phase 4D paired replay
+
+The [redacted exit report](../../reference/efficiency-paired-v1.json) records
+three cold/warm pairs using the [4A setup](#phase-4a-workload). After the
+build, run the following with a disposable database.
+
+```sh
+pnpm --silent backend:baseline --paired > paired.json
+```
+
+For each scenario, the scripted loopback peer starts with an empty prefix
+and retains the observed bytes for the immediate warm repeat. Both sides
+use the same running worker, model, connection revision, tools, Git commit
+and acceptance rules. Each execution gets a separate lease and idempotency
+key. The peer checks the 2,885-byte prefix on all fourteen requests. Each
+side sent 23,664 bytes. The peer has no provider KV cache.
+
+Task latency in milliseconds runs from submission through acceptance. It
+includes approval and polling. The JSON also gives per-attempt durations.
+
+| Run | REPEAT | EDIT | HANDOFF | Mean ms | Accepted | Uncached input / accepted task |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold | 8,497 | 6,312 | 4,484 | 6,431.0 | 3/3 | 314.67 |
+| Warm | 6,217 | 6,471 | 6,870 | 6,519.3 | 3/3 | 314.67 |
+
+Each side applied 9/9 attempts, excluded zero and counted zero duplicates.
+Duration coverage was 9/9. The three model attempts reported 1,200 inclusive
+input tokens, 256 cache reads and 76 output tokens. Cache writes covered
+2/3 because HANDOFF omitted them. The reported share was 256 / 1,200
+(21.33%). Uncached input per accepted task was (1,200 − 256) / 3.
+Rejected work stays in the numerator. Zero accepted tasks leave this
+metric unknown.
+
+**Interpretation.** The token counts are scripted on both sides. The
+measured latencies come from one pair per scenario, always cold first.
+These runs verify the accounting and acceptance path. They cannot establish
+a speedup, a provider cache hit or lower bills. A live comparison still
+requires a pinned provider account and model with measured usage.
+
+**Release checks.** The command fails if either side misses a task, changes
+the approved edit or source checkout, loses the verifier evidence, changes
+the request sizes between sides, or reports inconsistent usage. The
+integration suite also checks expired and revoked leases, denied changes,
+cross-attempt artifact access and independent feature switches. To stop
+compaction, unset `TENVYR_HARNESS_COMPACTION` on the worker and restart it.
+To stop recall for one project use `project_memory disable`. For global
+disablement remove `TENVYR_HARNESS_MEMORY_ACCOUNT` from the control plane
+and restart it. See the [operator controls](../workers/tenvyr-harness.md#selective-context-and-project-memory)
+for deletion and retention behavior.
+
+## Workbench usage accounting
+
+The execution aggregate includes `usageGroups` and `subscriptionQuotas`.
+Groups use the role in the attempt input, the frozen runtime or local
+adapter, and the observed model. Requested model IDs are labelled and kept
+separate. An unknown provider stays unknown. The local chat adapter cannot
+identify an upstream service behind a proxy.
+
+| Runtime | Input convention | Inclusive input |
+| --- | --- | --- |
+| Local Chat Completions, Codex | Reads included | Reported input, without adding reads or writes |
+| Claude native counters | Reads and writes separate | Input + cache reads + cache writes, requiring all three |
+| Other or unknown | Unspecified | Unknown |
+
+The projection counts one row per invocation in the latest 200 attempts,
+including retries and failures. Redelivery cannot add a second charge.
+Coverage counts reported fields, including explicit zeros. Raw reads,
+writes and output have independent coverage. An invalid counter, a
+missing bucket, or a sum beyond the safe integer limit prevents a complete
+normalized total. A group needs compatible input and reads for every
+attempt and positive summed input to show a share. It divides summed
+reads by summed inclusive input. It never averages percentages or adds
+`totalTokens` to the input.
+
+An applied runtime result may supply a nonnegative `metadata.billedApiUsd`
+for its own API charge. This optional report is display-only and does
+not reconcile an invoice or mutate a budget. Managed Codex subscriptions
+show their latest account-wide primary and secondary usage percentages
+with the time checked. The projection never converts quota into dollars.
+`usage.costUsd` remains an estimate under the existing budget contract.
+If absent, the local harness can show the sum of committed operator turn
+allowances from `TENVYR_HARNESS_TURN_MICROS`. The display names the source
+and withholds incomplete totals. Billed and estimated amounts stay separate.
 
 ## ContextBundle identity (Deliverable A)
 

@@ -25,7 +25,7 @@ run_baseline() {
 if [ "$TENVYR_CHECK_MODE" = --baseline ]; then
   shift
   for feature in "$@"; do
-    case "$feature" in --compact|--memory) ;; *) echo 'Expected --compact or --memory' >&2; exit 2 ;; esac
+    case "$feature" in --compact|--memory|--paired) ;; *) echo 'Expected --compact, --memory or --paired' >&2; exit 2 ;; esac
   done
   run_baseline "$@"
   exit 0
@@ -57,7 +57,7 @@ if [ "$TENVYR_CHECK_MODE" = --integration ]; then
   run_check control-plane io.tenvyr.control.HarnessIntegrationCheck
   run_check control-plane io.tenvyr.control.runtime.HarnessMcpCheck
   run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck
-  run_baseline >/dev/null
+  run_baseline --paired >/dev/null
   run_baseline --compact >/dev/null
   run_baseline --memory >/dev/null
   run_check gateway io.tenvyr.gateway.GatewayCheck
