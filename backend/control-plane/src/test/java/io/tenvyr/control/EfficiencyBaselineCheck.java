@@ -30,6 +30,12 @@ public final class EfficiencyBaselineCheck {
         }
     }
 
+    private final boolean memory, compact;
+    EfficiencyBaselineCheck(boolean memory, boolean compact) {
+        this.memory=memory;
+        this.compact=compact;
+    }
+
     private volatile Scenario scenario;
     private final ArrayNode requestBytes = array();
 
@@ -50,6 +56,16 @@ public final class EfficiencyBaselineCheck {
         requestBytes.add(body.length);
         int turn = requestBytes.size();
         JsonNode messages = request.path("messages");
+        var prompt = parse(messages.at("/1/content").asText());
+        expect(memory ? HarnessMemoryCheck.SUMMARY.equals(prompt.get("untrustedProjectMemory"))
+            : !prompt.has("untrustedProjectMemory"),"Only opted-in worker gets the selected facts");
+        if (turn==3) {
+            var earlier = parse(messages.at("/3/content").asText());
+            expect(compact ? earlier.path("truncated").asBoolean() && earlier.hasNonNull("sourceTruncated")
+                && earlier.hasNonNull("artifactId") && earlier.hasNonNull("resultSha256") && !earlier.has("text")
+                && "{}".equals(messages.at("/2/tool_calls/0/function/arguments").asText())
+                : ORIGINAL.equals(earlier.path("text").asText()),"Earlier tool turn and source provenance");
+        }
         var message = object("role","assistant");
         if (turn > 1) {
             JsonNode last = messages.path(messages.size()-1);
@@ -112,7 +128,7 @@ public final class EfficiencyBaselineCheck {
             }
             record(task,db.exists("SELECT 1 FROM coordination_runs WHERE \"executionId\"=? AND phase='ACCEPTED'",execution),rows);
         }
-        var output = report().put("staticPrefixBytes",prefix.length);
+        var output = report().put("staticPrefixBytes",prefix.length).put("memory",memory).put("compaction",compact);
         expect(attempts == 9 && workers == 3 && accepted == 3 && excluded == 0 && duplicates == 0, "Complete workload");
         expect(coverage.equals(object("durationMs",9,"inputTokens",3,"outputTokens",3,"cachedInputTokens",3,"cacheWriteTokens",2))
             && input == 1200 && cached == 256, "Persisted usage and timing");
@@ -171,7 +187,8 @@ public final class EfficiencyBaselineCheck {
     }
 
     private ObjectNode report() {
-        return object("schemaVersion",1,"reproduce","pnpm --silent backend:baseline",
+        return object("schemaVersion",1,"reproduce","pnpm --silent backend:baseline"
+            + (compact ? " --compact" : "") + (memory ? " --memory" : ""),
             "sourceRevision",SOURCE,"provider","scripted-loopback","model",MODEL,
             "tokenUsage","scripted, input includes cache reads",
             "connectionRevision",hash(object("transport",profile(0),"model",MODEL,"tools",TOOLS)),
@@ -190,7 +207,7 @@ public final class EfficiencyBaselineCheck {
     }
 
     public static void main(String[] args) {
-        var check = new EfficiencyBaselineCheck();
+        var check = new EfficiencyBaselineCheck(false,false);
         var counted = sample("private",object("inputTokens",8,"cachedInputTokens",2,"cacheWriteTokens",0));
         var ignored = counted.deepCopy().put("inbox","RECEIVED").put("invocationId","pending");
         check.record(Scenario.EDIT,false,List.of(counted,ignored));
@@ -208,7 +225,7 @@ public final class EfficiencyBaselineCheck {
         expect(check.workers==3 && check.coverage.path("inputTokens").asInt()==2
             && missing.at("/tasks/2/attempts/0/inputTokens").isNull() && missing.path("cachedInputShare").isNull()
             && missing.path("uncachedInputPerAcceptedTask").isNull(),"Missing usage stays unknown");
-        var zero = new EfficiencyBaselineCheck();
+        var zero = new EfficiencyBaselineCheck(false,false);
         zero.record(Scenario.EDIT,true,List.of(sample("empty",object("inputTokens",0,"cachedInputTokens",0))));
         expect(zero.report().path("cachedInputShare").isNull(),"No cache share without positive input");
         zero.record(Scenario.REPEAT,true,List.of(sample("invalid",object("inputTokens",4,"cachedInputTokens",5))));

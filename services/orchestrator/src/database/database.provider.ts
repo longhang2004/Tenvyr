@@ -61,6 +61,7 @@ import { WorkspaceReleaseLock1722270026000 } from "./migrations/1722270026000-Wo
 import { CodexSessions1722270027000 } from "./migrations/1722270027000-CodexSessions";
 import { CodexAccounts1722270028000 } from "./migrations/1722270028000-CodexAccounts";
 import { HarnessApprovals1722270030000 } from "./migrations/1722270030000-HarnessApprovals";
+import { HarnessProjectMemory1722270031000 } from "./migrations/1722270031000-HarnessProjectMemory";
 import { HarnessToolCalls1722270029000 } from "./migrations/1722270029000-HarnessToolCalls";
 import { HarnessToolCallEntity } from "../entities/harness-tool-call.entity";
 import { ModelSourceEntity } from "../entities/model-source.entity";
@@ -154,6 +155,7 @@ export function databaseOptions(
       CodexAccounts1722270028000,
       HarnessToolCalls1722270029000,
       HarnessApprovals1722270030000,
+      HarnessProjectMemory1722270031000,
     ],
     migrationsRun:
       !disposableDevelopment && env.TENVYR_DB_MIGRATIONS !== "false",

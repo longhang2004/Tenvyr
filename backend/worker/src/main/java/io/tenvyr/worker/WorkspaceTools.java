@@ -13,8 +13,16 @@ import java.util.concurrent.*;
 final class WorkspaceTools {
     final WorkspaceToolSchema schema;
     private final URI endpoint;
+    final boolean compact;
+    private final String account;
 
     WorkspaceTools(String origin, String enabled) {
+        this(origin,enabled,java.util.Map.of());
+    }
+
+    WorkspaceTools(String origin, String enabled, java.util.Map<String,String> env) {
+        compact = "true".equals(env.get("TENVYR_HARNESS_COMPACTION"));
+        account = env.get("TENVYR_HARNESS_MEMORY_ACCOUNT");
         if (!origin.matches("http://127\\.0\\.0\\.1:[1-9][0-9]{0,4}") || URI.create(origin).getPort() > 65535)
             throw new IllegalArgumentException("Workspace tools require a numeric loopback callback origin");
         endpoint = URI.create(origin + "/internal/harness/tools");
@@ -57,7 +65,8 @@ final class WorkspaceTools {
 
     JsonNode complete(Worker.Context ctx, Instant deadline, int turn, Harness.Model model, ObjectNode request) throws Exception {
         String id="turn:"+turn;
-        JsonNode reservation=exchange(ctx,deadline,id,"turn_start",Json.object(),false);
+        var scope = account==null ? Json.object() : Json.object("account",account,"model",request.get("model"));
+        JsonNode reservation=exchange(ctx,deadline,id,"turn_start",scope,false);
         int bound=reservation.path("maxTokens").asInt();
         long ms=reservation.path("timeoutMs").asLong();
         if (bound<1 || bound>1024 || ms<1 || ms>120000) throw denied();
@@ -79,6 +88,16 @@ final class WorkspaceTools {
                     local.cancel();
                 }
             },1,1,TimeUnit.SECONDS);
+            // Never append recall to the retained turn history. Each new reservation must authorize it again.
+            if (account!=null && reservation.hasNonNull("untrustedProjectMemory")) {
+                JsonNode summary=reservation.get("untrustedProjectMemory");
+                if (!summary.isObject() || Json.bytes(summary)>512) throw denied();
+                request=request.deepCopy();
+                ObjectNode user=(ObjectNode)request.at("/messages/1");
+                ObjectNode data=(ObjectNode)Json.parse(user.get("content").asText());
+                data.set("untrustedProjectMemory",summary);
+                user.put("content",Json.stringify(data));
+            }
             JsonNode response=model.complete(request,local,limit.isBefore(deadline)?limit:deadline);
             Harness.checkActive(local,deadline);
             JsonNode total=response.at("/usage/total_tokens");

@@ -1,0 +1,197 @@
+{
+  "schemaVersion": 1,
+  "sourceRevision": "608af9db6bcd209b38ea7eb010ba754a43b4b2c6",
+  "provider": "scripted-loopback",
+  "model": "scripted-chat-v1",
+  "connectionRevision": "b614c6f14ef322c5b98f95bc6135c963d7da19f551b5796affa974d021090104",
+  "tokenUsage": "scripted, input includes cache reads",
+  "staticPrefixBytes": 2885,
+  "acceptedTasks": 3,
+  "appliedAttempts": 9,
+  "modelAttempts": 3,
+  "excludedAttempts": 0,
+  "duplicateRows": 0,
+  "reported": {
+    "durationMs": 9,
+    "inputTokens": 3,
+    "outputTokens": 3,
+    "cachedInputTokens": 3,
+    "cacheWriteTokens": 2
+  },
+  "cachedInputShare": 0.21333333333333335,
+  "uncachedInputPerAcceptedTask": 314.6666666666667,
+  "runs": [
+    {
+      "reproduce": "pnpm --silent backend:baseline",
+      "compaction": false,
+      "memory": false,
+      "totalRequestBytes": 23664,
+      "workerDurationMs": 7439,
+      "tasks": {
+        "REPEAT": {
+          "requestBytes": [
+            3010,
+            3503,
+            3996
+          ],
+          "durationMs": {
+            "planner": 69,
+            "worker": 2937,
+            "verifier": 46
+          }
+        },
+        "EDIT": {
+          "requestBytes": [
+            3001,
+            3619
+          ],
+          "durationMs": {
+            "planner": 37,
+            "worker": 2925,
+            "verifier": 59
+          }
+        },
+        "HANDOFF": {
+          "requestBytes": [
+            3021,
+            3514
+          ],
+          "durationMs": {
+            "planner": 44,
+            "worker": 1577,
+            "verifier": 53
+          }
+        }
+      }
+    },
+    {
+      "reproduce": "pnpm --silent backend:baseline --compact",
+      "compaction": true,
+      "memory": false,
+      "totalRequestBytes": 23619,
+      "workerDurationMs": 6575,
+      "tasks": {
+        "REPEAT": {
+          "requestBytes": [
+            3010,
+            3503,
+            3951
+          ],
+          "durationMs": {
+            "planner": 60,
+            "worker": 2456,
+            "verifier": 51
+          }
+        },
+        "EDIT": {
+          "requestBytes": [
+            3001,
+            3619
+          ],
+          "durationMs": {
+            "planner": 34,
+            "worker": 2537,
+            "verifier": 73
+          }
+        },
+        "HANDOFF": {
+          "requestBytes": [
+            3021,
+            3514
+          ],
+          "durationMs": {
+            "planner": 46,
+            "worker": 1582,
+            "verifier": 149
+          }
+        }
+      }
+    },
+    {
+      "reproduce": "pnpm --silent backend:baseline --memory",
+      "compaction": false,
+      "memory": true,
+      "totalRequestBytes": 24189,
+      "workerDurationMs": 11456,
+      "tasks": {
+        "REPEAT": {
+          "requestBytes": [
+            3085,
+            3578,
+            4071
+          ],
+          "durationMs": {
+            "planner": 93,
+            "worker": 4325,
+            "verifier": 116
+          }
+        },
+        "EDIT": {
+          "requestBytes": [
+            3076,
+            3694
+          ],
+          "durationMs": {
+            "planner": 28,
+            "worker": 4277,
+            "verifier": 124
+          }
+        },
+        "HANDOFF": {
+          "requestBytes": [
+            3096,
+            3589
+          ],
+          "durationMs": {
+            "planner": 32,
+            "worker": 2854,
+            "verifier": 258
+          }
+        }
+      }
+    },
+    {
+      "reproduce": "pnpm --silent backend:baseline --compact --memory",
+      "compaction": true,
+      "memory": true,
+      "totalRequestBytes": 24144,
+      "workerDurationMs": 8666,
+      "tasks": {
+        "REPEAT": {
+          "requestBytes": [
+            3085,
+            3578,
+            4026
+          ],
+          "durationMs": {
+            "planner": 120,
+            "worker": 3401,
+            "verifier": 61
+          }
+        },
+        "EDIT": {
+          "requestBytes": [
+            3076,
+            3694
+          ],
+          "durationMs": {
+            "planner": 34,
+            "worker": 2744,
+            "verifier": 263
+          }
+        },
+        "HANDOFF": {
+          "requestBytes": [
+            3096,
+            3589
+          ],
+          "durationMs": {
+            "planner": 98,
+            "worker": 2521,
+            "verifier": 62
+          }
+        }
+      }
+    }
+  ]
+}

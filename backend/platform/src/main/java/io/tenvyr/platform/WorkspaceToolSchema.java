@@ -16,6 +16,8 @@ public final class WorkspaceToolSchema {
         ObjectNode line = Json.object("type", "integer", "minimum", 1, "maximum", 262144);
         for (String name : new TreeSet<>(List.of(enabled.split(",", -1)))) {
             switch (name) {
+                case "read_artifact" -> define(name, "Read a prior file, search or diff result from this worker attempt.",
+                    Json.object("artifactId", Json.object("type","string","minLength",36,"maxLength",36)), Json.array("artifactId"));
                 case "read_file" -> define(name, "Read up to 200 lines, 1-based inclusive.",
                     Json.object("path", path, "startLine", line, "endLine", line), Json.array("path"));
                 case "search", "mcp_lookup" -> define(name, name.equals("search") ? "Search for a single-line literal."
@@ -63,6 +65,8 @@ public final class WorkspaceToolSchema {
                             || (!key.equals("text") && text.isBlank())) return false;
                 }
             }
+            if (name.equals("read_artifact"))
+                return args.path("artifactId").asText().matches("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}");
             if (name.equals("delegate")) {
                 String summary=args.path("summary").asText();
                 return !summary.contains("$") && !summary.contains("{") && summary.chars().noneMatch(Character::isISOControl);

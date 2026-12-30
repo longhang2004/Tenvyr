@@ -28,12 +28,29 @@ public final class HarnessWorkspaceIntegrationCheck {
 
     static void expect(boolean ok,String why){if(!ok)throw new AssertionError(why);}
 
-    private static volatile String scenario;
+    private static volatile String scenario, priorArtifact;
 
     private static JsonNode model(JsonNode request)throws Exception {
         int turn=turns.incrementAndGet();
         JsonNode messages=request.path("messages"), last=messages.path(messages.size()-1);
         expect(!stringify(request).contains("harnessGrant")&&!stringify(request).contains("executionWorkspace"),"Private metadata");
+        if ("artifact".equals(scenario) || "foreign".equals(scenario)) {
+            boolean readFile = scenario.equals("artifact") && messages.size()==2;
+            if ("tool".equals(last.path("role").asText())) {
+                var result = parse(last.get("content").asText());
+                expect(ORIGINAL.equals(result.path("text").asText()),"Authorized source");
+                if (result.has("sourceArtifactId")) {
+                    expect(priorArtifact.equals(result.get("sourceArtifactId").asText())
+                        && "read_file".equals(result.path("sourceTool").asText()),"Artifact provenance");
+                    return object("choices",array(object("finish_reason","stop","message",object("role","assistant","content","done"))));
+                }
+                priorArtifact = result.path("artifactId").asText();
+            }
+            var fn = object("name",readFile?"read_file":"read_artifact","arguments",
+                stringify(readFile?object("path",FILE):object("artifactId",priorArtifact)));
+            var call = object("id","evidence"+turn,"type","function","function",fn);
+            return object("choices",array(object("finish_reason","tool_calls","message",object("role","assistant","tool_calls",array(call)))));
+        }
         if (scenario!=null) {
             if (!request.has("tools")) {
                 expect(scenario.equals("delegate") && !stringify(request).contains(FILE),"Child receives summary only");
@@ -176,7 +193,9 @@ public final class HarnessWorkspaceIntegrationCheck {
     }
 
     public static void main(String[] args)throws Exception {
-        var baseline=List.of(args).contains("--baseline") ? new EfficiencyBaselineCheck() : null;
+        boolean memory=List.of(args).contains("--memory"), compact=List.of(args).contains("--compact");
+        var baseline=List.of(args).contains("--baseline") ? new EfficiencyBaselineCheck(memory,compact) : null;
+        String tools=baseline==null ? TOOLS+",read_artifact" : TOOLS;
         Path mcp=Files.createTempFile("mcp-peer-",".py");
         Path repo=Files.createTempDirectory("harness project ").toRealPath();
         HttpServer peer=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
@@ -201,9 +220,11 @@ public final class HarnessWorkspaceIntegrationCheck {
             WorkerConfig config=new WorkerConfig();
             config.agentName="*";config.bearerToken="token";config.callbackKeys=Map.of("key","secret");
             config.allowInsecureHttp=true;config.allowedOrigins=List.of(origin);
-            var workerEnv=Map.of("TENVYR_WORKER_TOKEN","token","TENVYR_CALLBACK_KEY_ID","key","TENVYR_CALLBACK_SECRET","secret",
+            var workerEnv=new HashMap<>(Map.of("TENVYR_WORKER_TOKEN","token","TENVYR_CALLBACK_KEY_ID","key","TENVYR_CALLBACK_SECRET","secret",
                 "TENVYR_CALLBACK_ORIGIN",origin,"TENVYR_ALLOW_INSECURE_HTTP","true","TENVYR_HARNESS_MODEL",baseline==null?"local":EfficiencyBaselineCheck.MODEL,
-                "TENVYR_HARNESS_MODEL_PORT",Integer.toString(peer.getAddress().getPort()),"TENVYR_HARNESS_WORKSPACE_TOOLS",TOOLS);
+                "TENVYR_HARNESS_MODEL_PORT",Integer.toString(peer.getAddress().getPort()),"TENVYR_HARNESS_WORKSPACE_TOOLS",tools));
+            if (compact) workerEnv.put("TENVYR_HARNESS_COMPACTION","true");
+            if (memory) workerEnv.put("TENVYR_HARNESS_MEMORY_ACCOUNT","fixture");
             try(Worker roles=new Worker(config,(ctx,input)->{
                 if (baseline!=null && "verifier".equals(ctx.invocation.at("/target/agent").asText())) baseline.verify(input);
                 return coordinator(ctx,input);
@@ -213,7 +234,12 @@ public final class HarnessWorkspaceIntegrationCheck {
                 var env=new HashMap<>(Map.of("ORCHESTRATOR_PORT",Integer.toString(port),"HTTP_AGENT_ALLOW_INSECURE","true",
                     "HTTP_AGENT_CALLBACK_BASE_URL",origin,"TOKEN","token","SECRET","secret","GATEWAY_URL","http://127.0.0.1:1",
                     "AGENT_TRANSPORT_CONFIG",stringify(mapping),"TENVYR_HARNESS_GRANT_SECRET",UUID.randomUUID().toString(),
-                    "TENVYR_HARNESS_WORKSPACE_ROOT",repo.toString(),"TENVYR_HARNESS_WORKSPACE_TOOLS",TOOLS));
+                    "TENVYR_HARNESS_WORKSPACE_ROOT",repo.toString(),"TENVYR_HARNESS_WORKSPACE_TOOLS",tools));
+                if (memory) {
+                    env.put("TENVYR_HARNESS_MEMORY_ACCOUNT","fixture");
+                    env.put("TENVYR_HARNESS_MODEL",EfficiencyBaselineCheck.MODEL);
+                    env.put("TENVYR_HARNESS_MEMORY_TOKEN",HarnessMemoryCheck.TOKEN);
+                }
                 env.put("TENVYR_POLICY",stringify(object("version",1,"rules",array(object("id","allow","actionType","executor_action","effect","ALLOW")))));
                 io.tenvyr.control.runtime.HarnessMcpCheck.fixture(env,mcp,"valid");
                 Main control=new Main(db,env);
@@ -226,7 +252,14 @@ public final class HarnessWorkspaceIntegrationCheck {
                     ObjectNode command=object("idempotencyKey","leased","name","team","goal","inspect checkout",
                         "executionIsolation","git-worktree","workspace",object("workspaceId",ws.at("/result/workspaceId")),"config",team);
                     if (baseline!=null) {
+                        String id=command.at("/workspace/workspaceId").asText();
+                        if (memory) HarnessMemoryCheck.prepare(id);
                         baseline.measure(db,command,repo);
+                        if (memory) {
+                            HarnessMemoryCheck.delete(id);
+                            control.close();
+                            HarnessMemoryCheck.restart(db,env,id,repo,nested);
+                        }
                         return;
                     }
                     JsonNode receipt=api("/workbench/commands/start-team-run",command);
@@ -241,6 +274,12 @@ public final class HarnessWorkspaceIntegrationCheck {
                     Files.writeString(tree.resolve(FILE),EDITED);
                     ObjectNode call=object("schemaVersion",1,"invocationId",inv.get("invocationId"),"executionId",inv.get("executionId"),
                         "callId","call1","tool","read_file","arguments",object("path",FILE,"endLine",1,"startLine",1));
+                    db.execute("UPDATE workspace_executions SET state='PRESERVED' WHERE \"ownerRunId\"=?",runId);
+                    request(call,grant,403);
+                    var probe=call.deepCopy().put("callId","turn:2").put("tool","turn_check");
+                    probe.set("arguments",object());
+                    request(probe,grant,403);
+                    db.execute("UPDATE workspace_executions SET state='IN_USE' WHERE \"ownerRunId\"=?",runId);
                     request(call,"invalid",401);
                     request(call.deepCopy().put("role","worker"),grant,400);
                     request(call.deepCopy().put("executionId",UUID.randomUUID().toString()),grant,403);
@@ -289,6 +328,14 @@ public final class HarnessWorkspaceIntegrationCheck {
                     env.put("TENVYR_POLICY",stringify(object("version",3,"rules",array(object("id","review",
                         "actionType","executor_action","effect","REQUIRE_APPROVAL","tools",array("apply_patch"))))));
                     control=new Main(db,env);control.start();
+                    for (String mode : List.of("artifact","foreign")) {
+                        scenario=mode;
+                        var start=command.deepCopy().put("idempotencyKey",mode).put("executionIsolation","git-worktree");
+                        String proof=api("/workbench/commands/start-team-run",start).at("/result/runId").asText();
+                        run(db,proof,mode.equals("artifact") ? "ACCEPTED" : "FAILED");
+                    }
+                    expect(db.exists("SELECT 1 FROM harness_tool_calls WHERE tool='read_artifact' AND status='FAILED' AND result IS NULL"),
+                        "Cross-attempt artifact blocked");
                     approval(db,command,"delegate-over-limit");
                     expect(!db.exists("SELECT 1 FROM delegation_requests"),"Exhausted parent cannot create child");
                     ((ObjectNode)team).put("maxWorkersPerIteration",2).put("maxTotalWorkers",2);

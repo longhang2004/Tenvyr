@@ -72,7 +72,7 @@ public final class ControlPlaneRuntime implements AutoCloseable {
 
     public void registerLegacyRoutes(Http http) {
         routes.register(http, accounts);
-        if (harness != null) http.route("POST", "/internal/harness/tools", harness::handle);
+        if (harness != null) harness.register(http);
     }
 
     public synchronized void startAfterMigrations() throws Exception {

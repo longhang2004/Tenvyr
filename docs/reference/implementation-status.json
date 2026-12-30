@@ -2339,6 +2339,9 @@
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchCommandService.java",
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java",
         "backend/platform/src/main/resources/db/HarnessApprovals1722270030000.up.json",
+        "backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMemory.java",
+        "backend/platform/src/main/resources/db/HarnessProjectMemory1722270031000.up.json",
+        "services/orchestrator/src/database/migrations/1722270031000-HarnessProjectMemory.ts",
         "services/orchestrator/src/database/migrations/1722270030000-HarnessApprovals.ts",
         "frontend/src/app/runs/[executionId]/page.tsx",
         "packages/cli/src/session.mjs"
@@ -2350,6 +2353,7 @@
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java",
+        "backend/control-plane/src/test/java/io/tenvyr/control/HarnessMemoryCheck.java",
         "backend/review-api/src/test/java/io/tenvyr/review/ReviewSchemaIT.java",
         "backend/executor-host/native/workspace_linux_test.go",
         ".github/workflows/release-ci.yml",
@@ -2369,6 +2373,7 @@
         "Opt-in loopback model with a non-streaming Chat Completions subset. The scripted replay verifies stable HTTP bytes through the system message. Provider tokenization and cache reuse remain unverified.",
         "Operator-enabled Linux team tools support lease-bound reads, search and diff. Replacement requires a clean tracked non-executable target in a private Git worktree. The only check profile counts trailing whitespace. No arbitrary command or project script execution.",
         "The single local operator can decide an exact pending digest from the Next.js run or CLI. Bounded previews and results can include source. An uncertain claim is never replayed as a new effect.",
+        "Compaction and project memory default off. Operator-curated facts require a registered Git root and an explicit local account label. The HTTP harness cannot detect upstream account changes.",
         "Leased turns require authenticated, durable reservations. Unreported token usage consumes the reservation. Optional currency amounts are operator estimates. Standalone steps use process-local inference deduplication.",
         "One summary-only child per run can reuse the local model with no tools. MCP requires five seconds of available wall time, a pinned, trusted stdio lookup executable and a single closed schema. No remote discovery, general sandbox or paid endpoints."
       ]

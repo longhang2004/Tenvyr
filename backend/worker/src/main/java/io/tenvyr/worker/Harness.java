@@ -107,17 +107,24 @@ public final class Harness implements Worker.Agent {
         Set<String> ids = new HashSet<>();
         ArrayNode artifacts = Json.array();
         ObjectNode usage = Json.object();
-        int remaining = 262144;
+        // Charge actual request bytes after any authorized, per-turn recall.
+        Model bounded = new Model() {
+            int remaining = 262144;
+            public JsonNode complete(ObjectNode body, Cancellation signal, Instant limit) throws Exception {
+                int size = bytes(body);
+                remaining -= size;
+                if (size > 65536 || remaining < 0)
+                    throw new Worker.AgentFailure("HARNESS_BYTE_LIMIT", "Model request budget exhausted", false, null);
+                return model.complete(body,signal,limit);
+            }
+        };
+        String previousEvidence = null;
         for (int turn = 1; turn <= MAX_TURNS; turn++) {
             checkActive(ctx.signal, deadline);
-            int size = bytes(request);
-            remaining -= size;
-            if (size > 65536 || remaining < 0)
-                return ctx.fail("HARNESS_BYTE_LIMIT", "Model request budget exhausted", false);
             JsonNode reply;
             try {
-                reply = leased ? workspace.complete(ctx,deadline,turn,model,request) : model.complete(request, ctx.signal, deadline);
-            } catch (TimeoutException | CancellationException stop) {
+                reply = leased ? workspace.complete(ctx,deadline,turn,bounded,request) : bounded.complete(request, ctx.signal, deadline);
+            } catch (TimeoutException | CancellationException | Worker.AgentFailure stop) {
                 throw stop;
             } catch (Exception error) {
                 return ctx.fail("HARNESS_MODEL_FAILED", "Local model request failed", false);
@@ -165,10 +172,34 @@ public final class Harness implements Worker.Agent {
                     "uri", "urn:tenvyr:harness-tool:" + artifact));
             }
             if (first) ctx.progress(Json.object("kind", "harness.tool", "turn", turn, "tool", name, "resultBytes", bytes(result)));
+            String content = Json.stringify(result);
+            if (leased && workspace.compact) {
+                if (previousEvidence != null) {
+                    ObjectNode tool = (ObjectNode)messages.get(messages.size()-1);
+                    ObjectNode function = (ObjectNode)messages.get(messages.size()-2).at("/tool_calls/0/function");
+                    tool.put("content", previousEvidence);
+                    function.put("arguments", "{}");
+                }
+                String summary = Json.stringify(evidence(result,name));
+                if (bytes(result) > 8192) content = summary;
+                // Small results may already be cheaper than a provenance record.
+                previousEvidence = bytes(Json.value(summary)) + bytes(Json.value("{}")) < bytes(Json.value(content)) + bytes(fn.get("arguments"))
+                    ? summary : null;
+                calls = calls.deepCopy();
+            }
             messages.add(Json.object("role", "assistant", "content", null, "tool_calls", calls));
-            messages.add(Json.object("role", "tool", "tool_call_id", id, "content", Json.stringify(result)));
+            messages.add(Json.object("role", "tool", "tool_call_id", id, "content", content));
         }
         return ctx.fail("HARNESS_TURN_LIMIT", "Model turn budget exhausted", false);
+    }
+
+    private static ObjectNode evidence(JsonNode result, String tool) {
+        ObjectNode summary = Json.object("tool",tool,"artifactId",result.get("artifactId"),"truncated",true,
+            "sourceTruncated",result.get("truncated"),"originalBytes",bytes(result),"resultSha256",Json.hash(result));
+        for (String key : List.of("startLine","endLine","totalLines","addedLines","removedLines","applied","passed"))
+            if (result.path(key).isIntegralNumber() || result.path(key).isBoolean()) summary.set(key,result.get(key));
+        if (tool.equals("read_artifact")) summary.set("sourceArtifactId",result.get("sourceArtifactId"));
+        return summary;
     }
 
     private JsonNode invoke(String name, String raw, JsonNode files, List<String> paths) {
@@ -235,7 +266,7 @@ public final class Harness implements Worker.Agent {
         return new Worker(config, new Harness(env.get("TENVYR_HARNESS_MODEL"),
             new LocalChatModel(Integer.parseInt(required(env, "TENVYR_HARNESS_MODEL_PORT"))),
             env.getOrDefault("TENVYR_HARNESS_TOOLS", "read_file,search"),
-            enabled.isEmpty() ? null : new WorkspaceTools(config.allowedOrigins.get(0), enabled)));
+            enabled.isEmpty() ? null : new WorkspaceTools(config.allowedOrigins.get(0), enabled, env)));
     }
 
     private static String required(Map<String, String> env, String key) {

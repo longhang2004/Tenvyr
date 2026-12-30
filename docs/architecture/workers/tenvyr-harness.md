@@ -4,8 +4,12 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMemory.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/HarnessMemoryCheck.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java
+  - backend/platform/src/main/resources/db/HarnessProjectMemory1722270031000.up.json
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessTurns.java
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMcp.java
   - backend/control-plane/src/test/java/io/tenvyr/control/runtime/HarnessMcpCheck.java
@@ -162,6 +166,7 @@ Shared mode reads only the selected directory in the owner's working tree.
 | Tool | Arguments and result |
 | --- | --- |
 | `read_file` | Relative `path`, optional inclusive `startLine` and `endLine` from 1. Up to 200 lines and 8 KiB of text, with whole-file SHA-256, line range and truncation flag. |
+| `read_artifact` | A single `artifactId` from a successful `read_file`, `search` or `diff` call on the same worker attempt. Returns the original evidence with `sourceArtifactId` and `sourceTool`. |
 | `search` | Single-line, case-sensitive literal `query` up to 256 UTF-8 bytes. Sorted path and line matches, up to 50 excerpts of 512 bytes. Scans at most 4,096 entries and 8 MiB. Check `truncated` before assuming coverage. |
 | `diff` | One tracked `path` at the repository root or below it. Compares a regular blob at the lease's pinned commit with the current file. Returns a single contiguous hunk, byte hashes and line counts. |
 | `apply_patch` | Same argument shape as `preview_patch`. Requires an unchanged tracked file and an isolated Git worktree. |
@@ -211,6 +216,91 @@ source code, until its attempt is deleted. Protect database backups accordingly.
 Successful workers publish one artifact descriptor per unique result with
 a `urn:tenvyr:harness-tool:<call-row-id>` reference. These identifiers carry
 no access rights. Progress includes only tool name, turn and byte count.
+
+## Selective context and project memory
+
+All three features below default to off. They apply to the leased local
+harness worker. Standalone prompts and summary-only children receive no
+project memory.
+
+**Read previous evidence.** Add `read_artifact` to the enabled workspace
+tools on both services. The existing dispatch grant, active worker role,
+attempt, registered checkout, lease and policy must still match. A reference
+from a different worker, attempt or transferred lease cannot retrieve data.
+The result is a historical observation. Use a new read for current contents.
+This tool cannot open arbitrary URIs, read another role's output or approve
+a tool. It consumes one of the existing tool calls.
+
+**Compact older tool turns.** Set `TENVYR_HARNESS_COMPACTION=true` on
+the worker. A tool result over 8 KiB of serialized JSON immediately becomes
+a bounded evidence record. For another look at a large file, request a
+narrower line range. After a newer tool succeeds, the worker replaces the
+previous call's arguments and result when that reduces serialized size.
+Tool roles, call IDs and names remain in place. The record carries the
+artifact ID, result digest, original byte count, `truncated: true`, the
+source truncation flag when available, and selected line or outcome fields.
+The original result stays subject to the existing evidence retention policy.
+Unset the switch and restart the worker to stop compaction.
+
+**Enable operator-managed memory.** Use only a trusted local operator and
+a registered Git repository root within `TENVYR_HARNESS_WORKSPACE_ROOT`.
+Run the current database migrations first. Set the same
+`TENVYR_HARNESS_MODEL` and `TENVYR_HARNESS_MEMORY_ACCOUNT` on the control
+plane and worker. The latter is a stable, nonsecret local account label
+of 1–96 letters, digits, dots, underscores or hyphens. The local HTTP worker
+cannot observe a provider login. Change the label whenever the upstream
+account changes. Keep the control plane on loopback.
+
+On the control plane only, configure a distinct high-entropy
+`TENVYR_HARNESS_MEMORY_TOKEN` of 32–256 printable non-space ASCII characters.
+Keep it stable in a secret manager. The worker never needs this token.
+Restart both services. Each project still starts disabled.
+
+The operator endpoint accepts a local POST with no browser Origin header.
+Use the registered workspace UUID returned by `create-workspace`. Run
+the following shell function from the operator environment. It reads
+the token through standard input to curl.
+
+```sh
+project_memory() {
+  printf 'Authorization: Bearer %s\n' "$TENVYR_HARNESS_MEMORY_TOKEN" |
+    curl --fail-with-body --silent --show-error -H @- -H 'Content-Type: application/json' \
+      --data "{\"workspaceId\":\"$WORKSPACE_ID\",\"action\":\"$1\"${2-}}" \
+      http://127.0.0.1:3001/internal/harness/memory
+}
+project_memory enable
+project_memory edit ',"summary":{"language":"java","buildTool":"maven"}'
+project_memory inspect
+```
+
+`edit` replaces the whole summary. Supply one or more of the following
+fields with exactly one listed value. These choices prevent free-form
+transcripts, secrets, paths, commands and tool grants from entering memory.
+
+| Field | Values |
+| --- | --- |
+| `language` | java, go, typescript, javascript, python, rust, cpp, mixed |
+| `buildTool` | maven, gradle, go, pnpm, npm, yarn, cargo, cmake, make, uv |
+| `testRunner` | junit, go-test, node-test, jest, vitest, pytest, cargo-test, ctest |
+| `indentation` | tabs, two-spaces, four-spaces |
+
+`project_memory delete` clears the summary and retains consent.
+`project_memory disable` removes the entire project entry. Neither operation
+rewrites prior executions or backups. Removing the account setting on the
+control plane disables the endpoint and recall globally. Disable the project
+first to erase its entry.
+
+Before each new inference the worker requests the selected facts through
+its authenticated turn reservation. The control plane checks the registered
+project, Git revision, lease, account, model and configured authority.
+An observed scope mismatch invalidates the stored entry and requires new
+consent. A mismatched worker receives no facts. The worker inserts
+`untrustedProjectMemory` only into a temporary copy of the user message.
+No model response can update the summary. A change takes effect on the next
+turn and cannot retract messages already sent to a model.
+
+See the [Phase 4C replay](../executors/invocation-efficiency.md#phase-4c-replay)
+for feature combinations and checks.
 
 ## Operator decisions
 

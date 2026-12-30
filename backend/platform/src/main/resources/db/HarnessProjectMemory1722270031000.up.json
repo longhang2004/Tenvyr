@@ -1,0 +1,3 @@
+[
+  "CREATE TABLE \"harness_project_memory\" (\n        \"workspaceId\" uuid PRIMARY KEY REFERENCES \"workspaces\"(\"id\") ON DELETE CASCADE,\n        \"scopeHash\" varchar(64) NOT NULL,\n        \"summary\" jsonb CHECK (jsonb_typeof(\"summary\") = 'object' AND octet_length(\"summary\"::text) <= 512)\n      )"
+]
