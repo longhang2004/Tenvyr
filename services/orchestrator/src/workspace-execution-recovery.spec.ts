@@ -72,6 +72,21 @@ const assertDisposableTarget = (url: string | undefined): void => {
   }
 };
 
+// Wait for the first owner to reach the Git boundary, even on a slow database.
+function pauseOwnerBeforeGit() {
+  resetRemoveInvocationCount();
+  let resume!: () => void;
+  const blocked = new Promise<void>((resolve) => { resume = resolve; });
+  const reached = new Promise<void>((resolve) => {
+    setBeforeRemoveHook(async () => {
+      setBeforeRemoveHook(null);
+      resolve();
+      await blocked;
+    });
+  });
+  return { reached, resume };
+}
+
 function initGitRepo(root: string): string {
   fs.mkdirSync(root, { recursive: true });
   const run = (args: string[]) =>
@@ -1265,25 +1280,12 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
       }),
     );
     const barrierKey = "h3-barrier-key";
-    let releaseBarrier: () => void;
-    const barrierPromise = new Promise<void>((resolve) => {
-      releaseBarrier = resolve;
-    });
-    let ownerStarted = false;
-    resetRemoveInvocationCount();
-    setBeforeRemoveHook(async () => {
-      if (!ownerStarted) {
-        ownerStarted = true;
-        await barrierPromise;
-      }
-    });
+    const { reached, resume } = pauseOwnerBeforeGit();
     try {
       const ownerPromise = workbenchService.releaseExecutionWorkspace({ idempotencyKey: barrierKey, workspaceExecutionId: lease2.id });
-      // Give owner time to claim and block inside beforeRemoveHook
-      await new Promise((r) => setTimeout(r, 200));
+      await Promise.race([reached, ownerPromise]);
       // Third caller while owner is blocked
       const waiterPromise = workbenchService.releaseExecutionWorkspace({ idempotencyKey: barrierKey, workspaceExecutionId: lease2.id }).catch((e) => e);
-      await new Promise((r) => setTimeout(r, 300));
       // Waiter should be IN_PROGRESS (thrown) and must not have executed Git
       const waiterResult = await Promise.race([
         waiterPromise,
@@ -1295,7 +1297,7 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
       // No additional Git invocation yet — only owner hasn't yet executed Git (blocked before)
       expect(getRemoveInvocationCount()).toBe(0);
       // Unblock owner
-      releaseBarrier!();
+      resume();
       const ownerResult = await ownerPromise;
       expect(ownerResult.result.state).toBe("REMOVED");
       expect(getRemoveInvocationCount()).toBe(1);
@@ -1304,6 +1306,7 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
       expect(dup.result.state).toBe("REMOVED");
       expect(getRemoveInvocationCount()).toBe(1);
     } finally {
+      resume();
       setBeforeRemoveHook(null);
       resetRemoveInvocationCount();
     }
@@ -1539,28 +1542,17 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
         state: "PRESERVED",
       }),
     );
-    let releaseBarrier: () => void;
-    const barrierPromise = new Promise<void>((resolve) => {
-      releaseBarrier = resolve;
-    });
-    let ownerStarted = false;
-    resetRemoveInvocationCount();
-    setBeforeRemoveHook(async () => {
-      if (!ownerStarted) {
-        ownerStarted = true;
-        await barrierPromise;
-      }
-    });
+    const { reached, resume } = pauseOwnerBeforeGit();
     try {
       const ownerPromise = workbenchService.releaseExecutionWorkspace({ idempotencyKey: "barrier-d-owner", workspaceExecutionId: lease.id });
-      await new Promise((r) => setTimeout(r, 200));
+      await Promise.race([reached, ownerPromise]);
       // Poll Attention repeatedly while owner is blocked
       for (let i = 0; i < 5; i++) {
         await attentionService.attention();
         await new Promise((r) => setTimeout(r, 100));
         expect(getRemoveInvocationCount()).toBe(0);
       }
-      releaseBarrier!();
+      resume();
       const ownerRes = await ownerPromise;
       expect(ownerRes.result.state).toBe("REMOVED");
       expect(getRemoveInvocationCount()).toBe(1);
@@ -1568,6 +1560,7 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
       await attentionService.attention();
       expect(getRemoveInvocationCount()).toBe(1);
     } finally {
+      resume();
       setBeforeRemoveHook(null);
       resetRemoveInvocationCount();
     }
@@ -2178,20 +2171,11 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
         state: "PRESERVED",
       }),
     );
-    let releaseBarrier: () => void;
-    const barrierPromise = new Promise<void>((resolve) => { releaseBarrier = resolve; });
-    let ownerStarted = false;
-    resetRemoveInvocationCount();
-    setBeforeRemoveHook(async () => {
-      if (!ownerStarted) {
-        ownerStarted = true;
-        await barrierPromise;
-      }
-    });
+    const { reached, resume } = pauseOwnerBeforeGit();
     try {
       const keyA = `late-arrival-A-${Date.now()}`;
       const ownerPromise = workbenchService.releaseExecutionWorkspace({ idempotencyKey: keyA, workspaceExecutionId: lease.id });
-      await new Promise((r) => setTimeout(r, 300));
+      await Promise.race([reached, ownerPromise]);
       // B arrives while A is blocked before Git
       const keyB = `late-arrival-B-${Date.now()}`;
       const bResult = await workbenchService.releaseExecutionWorkspace({ idempotencyKey: keyB, workspaceExecutionId: lease.id }).catch((e) => e);
@@ -2203,7 +2187,7 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
       expect((bAction?.outcome as any)?.state).toBe("IN_PROGRESS");
       expect((bAction?.outcome as any)?.failureCode).toBe("RELEASE_IN_PROGRESS");
       // Resume A
-      releaseBarrier!();
+      resume();
       const aRes = await ownerPromise;
       expect(aRes.result.state).toBe("REMOVED");
       expect(getRemoveInvocationCount()).toBe(1);
@@ -2211,6 +2195,7 @@ describeWithPostgres("PostgreSQL Workspace Allocation Barrier Concurrency", () =
       const cAction = await dataSource.getRepository(OperatorActionEntity).findOne({ where: { idempotencyKey: keyB } });
       expect((cAction?.outcome as any)?.state).toBe("IN_PROGRESS");
     } finally {
+      resume();
       setBeforeRemoveHook(null);
       resetRemoveInvocationCount();
     }
