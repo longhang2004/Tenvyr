@@ -17,6 +17,7 @@
     "build:all": "pnpm backend:build && pnpm -r build",
     "backend:build": "sh scripts/backend-build.sh",
     "backend:test": "sh scripts/backend-checks.sh pure",
+    "desktop:probe": "sh scripts/desktop-probe.sh",
     "backend:baseline": "sh scripts/backend-checks.sh --baseline",
     "backend:integration": "sh scripts/backend-checks.sh --integration",
     "dev:java:orchestrator": "sh scripts/java-backend.sh control-plane",
