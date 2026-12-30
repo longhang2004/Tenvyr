@@ -92,6 +92,20 @@ public final class GatewayRoutes {
     static String first(Map<String,List<String>> query,String key) { List<String> values=query.get(key);return values==null||values.isEmpty()?null:values.get(0); }
     private static String form(String text) { return URLEncoder.encode(text,StandardCharsets.UTF_8); }
     private static String component(String text) { return form(text).replace("+","%20").replace("%21","!").replace("%27","'").replace("%28","(").replace("%29",")").replace("%7E","~"); }
+    // Only the typed API table and health are available on the paired listener.
+    // A separate prefix also keeps these commands inert on an ordinary gateway.
+    static String desktopPath(String method,String rawPath) {
+        if(!rawPath.startsWith("/desktop/"))return null;
+        String path=rawPath.substring("/desktop".length());
+        if(method.equals("GET") && path.equals("/health"))return path;
+        for(String part:path.substring(1).split("/",-1)) {
+            String value=URLDecoder.decode(part,StandardCharsets.UTF_8);
+            if(value.equals(".") || value.equals("..") || !value.matches("[a-zA-Z0-9._:@-]+"))return null;
+        }
+        for(Route route:ROUTES)if(route.method.equals(method) && match(route,path)!=null)return path;
+        return null;
+    }
+
     private static String match(Route route,String path) {
         String[] actual=path.split("/",-1), expected=route.pattern.split("/",-1);
         if(actual.length!=expected.length)return null;

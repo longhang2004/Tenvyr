@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Tenvyr",
+  "identifier": "io.tenvyr.workbench",
+  "build": { "frontendDist": "../frontend/out/desktop" },
+  "app": {
+    "windows": [{
+      "label": "main",
+      "create": false,
+      "title": "Tenvyr Workbench",
+      "width": 1280,
+      "height": 820,
+      "minWidth": 980,
+      "minHeight": 640,
+      "devtools": false,
+      "dragDropEnabled": false
+    }],
+    "security": {
+      "capabilities": ["workbench"],
+      "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'"
+    }
+  },
+  "bundle": { "active": false }
+}

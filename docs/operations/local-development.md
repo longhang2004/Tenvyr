@@ -35,6 +35,12 @@ python3 -m venv .venv
 .venv/bin/pip install -e 'sdks/python-worker[dev]'
 ```
 
+## Run the desktop Workbench
+
+Follow the [Linux desktop shell guide](desktop-shell.md) to build a Tauri
+window and pair it with a dedicated loopback gateway. Run `pnpm desktop:assets`
+to build only the static React assets.
+
 ## Measure the local backend
 
 Use the [desktop packaging probe](desktop-packaging.md#reproduce) for three

@@ -4,11 +4,13 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-23
+last_verified: 2026-12-30
 sources:
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/HostConfig.java
   - backend/control-plane/src/main/java/io/tenvyr/control/Main.java
   - backend/platform/src/main/java/io/tenvyr/platform/Http.java
+  - backend/gateway/src/main/java/io/tenvyr/gateway/Gateway.java
+  - desktop/src/main.rs
   - .env.example
   - docker-compose.yml
   - scripts/dev.mjs
@@ -119,6 +121,15 @@ group is killed at the earlier of the invocation deadline and `wallTimeMs`
 | `GATEWAY_HOST`     | Optional; defaults to `127.0.0.1` (IPv4 loopback). Compose/self-hosted set `0.0.0.0` so Docker published ports work; host-side publish stays loopback.                  |
 | `CORS_ORIGIN`      | Optional comma-separated allow-list of explicit origins; shared with the Orchestrator semantics. Unset means NO HTTP CORS. A literal `*` is REJECTED and fails startup. |
 | `ORCHESTRATOR_URL` | Optional; defaults to `http://127.0.0.1:3001` (explicit IPv4 loopback).                                                                                                 |
+
+### Paired desktop gateway
+
+Set `TENVYR_DESKTOP_TOKEN` only on the dedicated Java gateway and the
+[desktop shell](desktop-shell.md). It must be 32 random bytes encoded as
+64 lowercase hexadecimal characters. The paired gateway uses fixed
+`127.0.0.1:7315` and control plane `127.0.0.1:3001`, ignores the host,
+port, orchestrator URL and CORS overrides above, and rejects an empty value.
+Leave the variable unset for normal server mode.
 
 ### Local boundary and CORS (Gateway + Orchestrator)
 

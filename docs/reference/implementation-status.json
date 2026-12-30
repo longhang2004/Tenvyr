@@ -2439,7 +2439,38 @@
       "limitations": [
         "Three fresh data directories in one isolated Linux environment share the host kernel and page cache. Measurements cover backend processes with an offline CLI fixture.",
         "The tested path requires PostgreSQL. Kafka transports still require a broker. Storage replacement and crash recovery parity remain unverified.",
-        "The desktop shell, service ownership, platform installers and upgrades remain planned. Server and CLI entry points are unchanged."
+        "The desktop shell has a separate verification path. Service ownership and platform installers remain planned."
+      ]
+    },
+    {
+      "id": "desktop-workbench-shell",
+      "status": "implemented",
+      "sources": [
+        "desktop/src/main.rs",
+        "desktop/build.rs",
+        "desktop/tauri.conf.json",
+        "desktop/capabilities/workbench.json",
+        "frontend/desktop",
+        "frontend/src/components/app-shell/AppShell.tsx",
+        "frontend/src/lib/tenvyr-api/client.ts",
+        "backend/gateway/src/main/java/io/tenvyr/gateway/Gateway.java",
+        "backend/gateway/src/main/java/io/tenvyr/gateway/GatewayRoutes.java"
+      ],
+      "tests": [
+        "desktop/src/main.rs",
+        "scripts/desktop-smoke.mjs",
+        "backend/gateway/src/test/java/io/tenvyr/gateway/GatewayCheck.java",
+        "frontend/src/lib/tenvyr-api/client.test.mjs",
+        ".github/workflows/release-ci.yml"
+      ],
+      "docs": [
+        "docs/operations/desktop-shell.md",
+        "docs/operations/configuration.md"
+      ],
+      "limitations": [
+        "Linux development build on a trusted single-user machine. The operator starts and owns the backend and paired Java gateway. Other listeners retain their existing access policies.",
+        "External navigation and popups are disabled. Use the web Workbench for external sign-in. Notifications cover newly observed waits on the first page while unfocused.",
+        "OS notifications and folder selection require manual verification. Distribution, upgrades and other platforms remain planned."
       ]
     }
   ],

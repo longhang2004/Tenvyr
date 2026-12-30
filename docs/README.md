@@ -73,6 +73,7 @@ prose. The conflict must still be corrected rather than ignored.
 - [User manual (English)](user-manual.md)
 - [Sổ tay người dùng (Tiếng Việt)](user-manual.vi.md)
 - [Local development](operations/local-development.md)
+- [Linux desktop shell](operations/desktop-shell.md)
 - [Desktop packaging feasibility](operations/desktop-packaging.md) and [Linux measurements](reference/desktop-probe-v1.json)
 - [Interactive `tenvyr` CLI](operations/tenvyr-cli.md)
 - [Configuration reference](operations/configuration.md)
@@ -107,6 +108,7 @@ Developer tooling is not a Tenvyr production runtime feature.
 ## Roadmap, plans, and history
 
 - [Multi-agent orchestrator, five-phase plan](plans/active/multi-agent-orchestrator/PLAN.md) (active through Phase 5)
+  - Phase 5B adds a [Tauri Workbench window](operations/desktop-shell.md).
   - Phase 5A measures the [local desktop backend](operations/desktop-packaging.md).
   - Phase 4D adds [usage accounting](architecture/executors/invocation-efficiency.md#workbench-usage-accounting) and a [paired replay](architecture/executors/invocation-efficiency.md#phase-4d-paired-replay).
   - Phase 4C includes [selective context and opt-in memory](architecture/workers/tenvyr-harness.md#selective-context-and-project-memory) and the [replay matrix](architecture/executors/invocation-efficiency.md#phase-4c-replay).
