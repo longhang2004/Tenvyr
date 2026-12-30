@@ -1,3 +1,4 @@
+import { gatewayRequest } from "./transport.ts";
 import { TenvyrApiError } from "./errors.ts";
 import { MalformedResponseError, parseExecutionDiff, parseExecutionEvents, parseWorkbenchCommandResult } from "./guards.ts";
 import type {
@@ -80,7 +81,7 @@ export class TenvyrApiClient {
     let response: Response;
 
     try {
-      response = await fetch(url, {
+      response = await gatewayRequest(url, {
         method: options.method || "GET",
         ...(options.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
         headers: {

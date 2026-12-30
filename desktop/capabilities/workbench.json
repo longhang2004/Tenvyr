@@ -1,0 +1,7 @@
+{
+  "identifier": "workbench",
+  "description": "Only the local Workbench window may use the three desktop commands.",
+  "local": true,
+  "windows": ["main"],
+  "permissions": ["allow-gateway-request", "allow-choose-folder", "allow-notify-attention"]
+}

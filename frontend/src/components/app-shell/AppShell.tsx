@@ -19,15 +19,17 @@ import { tenvyrApi } from "../../lib/tenvyr-api/client.ts";
 
 export type AppShellProps = {
   children: React.ReactNode;
+  onNewApprovals?: () => void;
 };
 
-export function AppShell({ children }: AppShellProps) {
+export function AppShell({ children, onNewApprovals }: AppShellProps) {
   const pathname = usePathname();
   const [gatewayStatus, setGatewayStatus] = useState<"checking" | "online" | "offline">("checking");
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
   useEffect(() => {
     let mounted = true;
+    let previous: Set<string> | undefined;
 
     const checkHealth = async () => {
       try {
@@ -47,6 +49,10 @@ export function AppShell({ children }: AppShellProps) {
         const execs = await tenvyrApi.getWorkbenchExecutions(1);
         if (mounted && execs?.items) {
           const waiting = execs.items.filter((item) => item.coordinationPhase === "WAITING_FOR_HUMAN");
+          if (onNewApprovals) {
+            if (previous && waiting.some(item => !previous?.has(item.id))) onNewApprovals();
+            previous = new Set(waiting.map(item => item.id));
+          }
           setPendingApprovalsCount(waiting.length);
         }
       } catch {
@@ -54,19 +60,20 @@ export function AppShell({ children }: AppShellProps) {
       }
     };
 
-    checkHealth();
-    checkPendingApprovals();
-
-    const interval = setInterval(() => {
+    const refresh = () => {
       checkHealth();
       checkPendingApprovals();
-    }, 5000);
+    };
+    refresh();
+    const interval = setInterval(refresh, 5000);
+    window.addEventListener("focus", refresh);
 
     return () => {
       mounted = false;
       clearInterval(interval);
+      window.removeEventListener("focus", refresh);
     };
-  }, []);
+  }, [onNewApprovals]);
 
   const isActive = (href: string) => {
     if (href === "/dashboard" && (pathname === "/dashboard" || pathname === "/workbench" || pathname === "/")) {

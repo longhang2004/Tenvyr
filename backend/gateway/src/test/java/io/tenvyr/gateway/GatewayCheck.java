@@ -16,7 +16,7 @@ public final class GatewayCheck {
     private static final HttpClient CLIENT=HttpClient.newHttpClient();
     private static String base;
     public static void main(String[] args)throws Exception {
-        origins();directories();
+        origins();directories();desktop();
         HttpServer orchestrator=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         orchestrator.createContext("/",exchange->{String uri=exchange.getRequestURI().toString();boolean rejected=uri.contains("rejected");String body=Json.stringify(rejected?Json.object("message",Json.array("bad field")):Json.object("success",true,"data",Json.object("path",uri,"method",exchange.getRequestMethod(),"body",new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8))));byte[] bytes=body.getBytes(StandardCharsets.UTF_8);exchange.getResponseHeaders().set("Content-Type","application/json");exchange.sendResponseHeaders(rejected?422:200,bytes.length);exchange.getResponseBody().write(bytes);exchange.close();});orchestrator.start();
         try(Gateway gateway=new Gateway("http://127.0.0.1:"+orchestrator.getAddress().getPort(),null,200,160)) {
@@ -25,6 +25,38 @@ public final class GatewayCheck {
         } finally {orchestrator.stop(0);}
         System.out.println("Gateway checks passed: "+GatewayRoutes.ROUTES.size()+" retained routes, filesystem, origins, Engine.IO polling/WebSocket/upgrade/heartbeat.");
     }
+    private static void desktop()throws Exception {
+        String token="a".repeat(64);
+        try(Gateway ignored=Gateway.desktop("")){throw new AssertionError("empty desktop token");}
+        catch(IllegalArgumentException expected){}
+        try(Gateway gateway=Gateway.desktop(token)) {
+            try{gateway.start("0.0.0.0",0);throw new AssertionError("desktop wildcard bind");}
+            catch(IllegalArgumentException expected){}
+            String root="http://127.0.0.1:"+gateway.start("127.0.0.1",0);
+            String health=root+"/desktop/health";
+            String origin="tauri://localhost";
+            for(String source:List.of("", "https://example.org",origin)) {
+                for(String auth:List.of("", "Bearer wrong", "Bearer "+token)) {
+                    var request=HttpRequest.newBuilder(URI.create(health));
+                    if(!source.isEmpty())request.header("Origin",source);
+                    if(!auth.isEmpty())request.header("Authorization",auth);
+                    var response=CLIENT.send(request.build(),HttpResponse.BodyHandlers.ofString());
+                    check(response.statusCode()==(source.equals(origin)&&auth.equals("Bearer "+token)?200:403),"desktop requires exact origin and pairing");
+                    check(!response.body().contains(token)&&response.headers().firstValue("Access-Control-Allow-Origin").isEmpty(),"no token or browser CORS");
+                }
+            }
+            for(String path:List.of("/health","/desktop/api/fs/dirs/","/desktop/api/fs/dirs","/desktop/api/webhooks/execution-update",
+                "/desktop/api/executions/%2e%2e","/desktop/api/executions/a%2Fb","/socket.io/?EIO=4&transport=polling")) {
+                var request=HttpRequest.newBuilder(URI.create(root+path)).header("Origin",origin).header("Authorization","Bearer "+token).build();
+                check(CLIENT.send(request,HttpResponse.BodyHandlers.discarding()).statusCode()==404,"paired route denied");
+            }
+        }
+        for(var route:GatewayRoutes.ROUTES) {
+            String path=route.pattern().replaceAll(":[a-zA-Z]+","conn%3Atest");
+            check(path.equals(GatewayRoutes.desktopPath(route.method(),"/desktop"+path)),"desktop route "+path);
+        }
+    }
+
     private static void origins() {
         LocalOrigin defaults=new LocalOrigin(null);check(!defaults.enabled(),"HTTP CORS defaults off");
         for(String origin:new String[]{"http://localhost:4000","https://127.0.0.1:123","http://[::1]:4000"})check(defaults.socketAllowed(origin),"loopback accepted");

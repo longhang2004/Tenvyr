@@ -155,12 +155,9 @@ retaining one storage implementation.
 
 ## Desktop handoff
 
-1. **5B** Share the React views and typed API client. Next.js currently
-   rewrites `/api/:path*` and `/health` to the gateway. Resolve dynamic run
-   routes and replace the server-side `/api/fs/dirs` picker with scoped
-   native selection before static export. The gateway also exposes directory
-   browsing. Restrict that route, Tauri commands and authenticated origins.
-   Loopback alone does not authenticate a client.
+1. **5B** The [Linux desktop shell](desktop-shell.md) reuses Workbench
+   with static routes, native folder selection and authenticated IPC to
+   a paired loopback gateway. The original web entry point remains available.
 2. **5C** Define ownership, version checks, logging, recovery and shutdown
    for the local services. Preserve ongoing work when a window closes and
    verify filesystem boundaries, including WSL.

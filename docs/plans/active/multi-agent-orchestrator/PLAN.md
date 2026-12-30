@@ -23,7 +23,8 @@ Phase 4B has a [measured replay](../../../architecture/executors/invocation-effi
 Phase 4C adds [selective context and project memory](../../../architecture/workers/tenvyr-harness.md#selective-context-and-project-memory).
 Phase 4D adds [usage reporting and a paired replay](../../../architecture/executors/invocation-efficiency.md#phase-4d-paired-replay).
 Phase 5A has [Linux runtime measurements and a storage decision](../../../operations/desktop-packaging.md).
-Phases 5B–5D remain planned.
+Phase 5B adds a [Linux Tauri shell](../../../operations/desktop-shell.md).
+Phases 5C and 5D remain planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -245,10 +246,10 @@ Use the [Tauri Next.js guide](https://v2.tauri.app/start/frontend/nextjs/),
    [Retain PostgreSQL](../../../operations/desktop-packaging.md#storage-decision)
    until an alternative demonstrates transaction, recovery and concurrency
    parity. A clean installation on each target OS remains a distribution gate.
-2. **Desktop shell, 4–6 days.** Share React views and the typed client.
-   Move required server routes and rewrites behind explicit local APIs before
-   static export. Use Tauri for native folder selection, lifecycle and
-   notifications. Restrict IPC commands and authenticated loopback origins.
+2. **Desktop shell, Linux development build.** The [Tauri shell](../../../operations/desktop-shell.md)
+   shares static React views and the typed client. Three scoped IPC commands
+   provide paired gateway requests, native folder selection and notifications.
+   The window attaches to independently running services.
 3. **Local lifecycle, 4–7 days.** Package or attach to owned services with
    version checks, logs and recovery. Keep repo paths, Git and executor in the
    same filesystem namespace. Closing a window must leave active work
