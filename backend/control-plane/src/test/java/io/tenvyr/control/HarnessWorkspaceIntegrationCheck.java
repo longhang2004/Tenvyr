@@ -125,8 +125,9 @@ public final class HarnessWorkspaceIntegrationCheck {
 
     static String approval(Db db,ObjectNode command,String mode)throws Exception {
         scenario=mode;
+        String key=mode+"-"+command.path("idempotencyKey").asText();
         JsonNode receipt=api("/workbench/commands/start-team-run",command.deepCopy().put("executionIsolation","git-worktree")
-            .put("idempotencyKey","gate-"+mode)).path("result");
+            .put("idempotencyKey","gate-"+key)).path("result");
         String execution=receipt.path("executionId").asText(),run=receipt.path("runId").asText();
         Path path=Path.of(receipt.at("/executionWorkspace/path").asText()).resolve(FILE);
         long end=System.nanoTime()+TimeUnit.SECONDS.toNanos(20);
@@ -141,7 +142,7 @@ public final class HarnessWorkspaceIntegrationCheck {
         expect(Files.readString(path).equals(ORIGINAL),"No effect before approval");
         boolean allowed=!mode.equals("deny") && !mode.equals("mcp-deny");
         ObjectNode decision=object("proposalId",item.get("proposalId"),"actionHash",item.get("actionHash"),
-            "approve",allowed,"idempotencyKey","decide-"+mode);
+            "approve",allowed,"idempotencyKey","decide-"+key);
         if (mode.equals("cancel")) {
             api("/workbench/commands/executions/"+execution+"/cancel",object("idempotencyKey","stop-"+mode));
             expect(!db.exists("SELECT 1 FROM approval_requests WHERE \"executionId\"=? AND status='PENDING'",execution),"Cancel revokes requests");
@@ -203,7 +204,7 @@ public final class HarnessWorkspaceIntegrationCheck {
             try(exchange) {
                 byte[] body=exchange.getRequestBody().readAllBytes();
                 JsonNode request=parse(new String(body,StandardCharsets.UTF_8));
-                byte[] bytes=stringify(baseline==null ? model(request) : baseline.reply(request,body)).getBytes(StandardCharsets.UTF_8);
+                byte[] bytes=stringify(baseline==null ? model(request) : baseline.active.reply(request,body)).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type","application/json");
                 exchange.sendResponseHeaders(200,bytes.length);exchange.getResponseBody().write(bytes);
             } catch(Throwable e){modelError.set(e);read.countDown();}
@@ -226,7 +227,7 @@ public final class HarnessWorkspaceIntegrationCheck {
             if (compact) workerEnv.put("TENVYR_HARNESS_COMPACTION","true");
             if (memory) workerEnv.put("TENVYR_HARNESS_MEMORY_ACCOUNT","fixture");
             try(Worker roles=new Worker(config,(ctx,input)->{
-                if (baseline!=null && "verifier".equals(ctx.invocation.at("/target/agent").asText())) baseline.verify(input);
+                if (baseline!=null && "verifier".equals(ctx.invocation.at("/target/agent").asText())) baseline.active.verify(input);
                 return coordinator(ctx,input);
             });Worker worker=Harness.worker(workerEnv)){
                 int other=roles.start("127.0.0.1",0).getPort();
@@ -254,7 +255,7 @@ public final class HarnessWorkspaceIntegrationCheck {
                     if (baseline!=null) {
                         String id=command.at("/workspace/workspaceId").asText();
                         if (memory) HarnessMemoryCheck.prepare(id);
-                        baseline.measure(db,command,repo);
+                        baseline.measure(db,command,repo,List.of(args).contains("--paired"));
                         if (memory) {
                             HarnessMemoryCheck.delete(id);
                             control.close();

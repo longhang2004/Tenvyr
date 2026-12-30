@@ -21,7 +21,8 @@ validation remains an optional separate check. Phase 4A has a
 [reproducible baseline](../../../architecture/executors/invocation-efficiency.md#phase-4a-workload).
 Phase 4B has a [measured replay](../../../architecture/executors/invocation-efficiency.md#phase-4b-prompt-prefix).
 Phase 4C adds [selective context and project memory](../../../architecture/workers/tenvyr-harness.md#selective-context-and-project-memory).
-Phases 4D and 5 remain planned.
+Phase 4D adds [usage reporting and a paired replay](../../../architecture/executors/invocation-efficiency.md#phase-4d-paired-replay).
+Phase 5 remains planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -214,17 +215,17 @@ prompt construction. Use `ContextDomain`, `WorkbenchProjectionService` and
 
 1. **Measure, completed locally.** Run `pnpm --silent backend:baseline` for
    the [frozen workload](../../../reference/efficiency-baseline-v1.json).
-   Scripted reports verify accounting. Live comparisons remain part of 4D.
+   Scripted reports verify accounting. Live provider savings remain unverified.
 2. **Prompt layout, completed locally.** The [pinned replay](../../../reference/efficiency-prefix-replay-v1.json)
    verifies a stable prefix through the system message. Changes to tool
    permissions or safety instructions must change that prefix.
 3. **Selective context, completed locally.** The [Phase 4C replay](../../../architecture/executors/invocation-efficiency.md#phase-4c-replay)
    exercises independent switches for tool history compaction and
    operator-selected project facts. The local HTTP account label is explicit.
-4. **Report, 2–3 days.** Normalize provider-specific token semantics. Show
-   cached / inclusive input only for compatible observations with a positive
-   denominator. Separate subscription quota from billed API cost. Show
-   unknown when unreported and break down by role, provider and model.
+4. **Report, completed locally.** The [Efficiency tab](../../../architecture/workbench.md#efficiency-tab)
+   separates roles, providers, models, runtime-reported bills, estimates
+   and quota. The [paired report](../../../reference/efficiency-paired-v1.json)
+   covers the scripted workload. Live provider comparisons are outstanding.
 
 **Exit gate.** Compare paired cold and warm runs for uncached input per
 accepted task, latency and correctness. Publish sample size and exclusions.

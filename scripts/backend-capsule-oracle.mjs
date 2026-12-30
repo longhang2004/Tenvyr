@@ -189,6 +189,18 @@ try {
     assert.ok(row);
     view.attemptId = row.id;
   }
+  // Phase 4D extends only the Java aggregate. Verify its coverage against this snapshot.
+  const { usageGroups, subscriptionQuotas, ...legacy } = candidate.projection.efficiency;
+  assert.equal(usageGroups.reduce((sum, group) => sum + group.attemptCount, 0), original.projection.attempts.length);
+  for (const group of usageGroups) {
+    assert.ok(Object.values(group.coverage).every(count => Number.isInteger(count) && count >= 0 && count <= group.attemptCount));
+    if (group.cachedInputShare !== null) {
+      assert.ok(group.inclusiveInputTokens > 0);
+      assert.equal(group.cachedInputShare, group.cachedInputTokens / group.inclusiveInputTokens);
+    }
+  }
+  assert.ok(subscriptionQuotas.every(q => candidate.projection.attempts.some(a => a.codexAccountAlias === q.alias)));
+  candidate.projection.efficiency = legacy;
   // The Java projection precedes Node startup, which can take seconds on a mounted workspace.
   const timeA = Date.parse(original.projection?.serverTime);
   const timeB = Date.parse(candidate.projection?.serverTime);

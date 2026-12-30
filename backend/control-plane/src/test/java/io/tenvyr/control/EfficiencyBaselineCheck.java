@@ -36,10 +36,13 @@ public final class EfficiencyBaselineCheck {
         this.compact=compact;
     }
 
+    // Both sides share the same HTTP peer, worker, connection and control plane.
+    volatile EfficiencyBaselineCheck active=this;
     private volatile Scenario scenario;
     private final ArrayNode requestBytes = array();
 
     private byte[] prefix;
+    private long elapsedMs;
 
     JsonNode reply(JsonNode request, byte[] body) {
         expect(MODEL.equals(request.path("model").asText()), "Pinned model");
@@ -99,40 +102,92 @@ public final class EfficiencyBaselineCheck {
             "Worker evidence required before acceptance");
     }
 
-    void measure(Db db, ObjectNode command, Path repo) throws Exception {
+    void measure(Db db, ObjectNode command, Path repo, boolean paired) throws Exception {
+        var warm=new EfficiencyBaselineCheck(memory,compact);
         for (Scenario task : Scenario.values()) {
-            requestBytes.removeAll();
-            scenario = task;
-            var start = command.deepCopy().put("goal",task.goal).put("idempotencyKey",task.name());
-            String execution;
-            if (task == Scenario.EDIT) {
-                execution = approval(db,start,"approve");
-            } else {
-                var receipt = api("/workbench/commands/start-team-run",start).path("result");
-                run(db,receipt.path("runId").asText(),"ACCEPTED");
-                execution = receipt.path("executionId").asText();
+            active=this;
+            byte[] prior=prefix;
+            if (paired) prefix=null;
+            execute(db,command,repo,task,"cold-");
+            expect(prior==null || Arrays.equals(prior,prefix),"Static prefix changed between tasks");
+            if (paired) {
+                // The first request must match the prefix retained from this task's cold run.
+                warm.prefix=prefix;
+                active=warm;
+                warm.execute(db,command,repo,task,"warm-");
+                expect(requestBytes.equals(warm.requestBytes),"Paired requests changed size");
             }
-            expect(ORIGINAL.equals(Files.readString(repo.resolve(FILE))), "Source checkout changed");
-            var rows = db.query("""
-                SELECT a."invocationId", a.status, a.efficiency, i.status AS inbox,
-                       i.payload->'metadata'->>'model' AS model, i.payload->'metadata'->'turns' AS turns
-                FROM step_attempts a LEFT JOIN result_inbox i
-                  ON i."stepAttemptId"=a.id AND i."invocationId"=a."invocationId"
-                WHERE a."executionId"=? ORDER BY a."createdAt"
-                """,execution);
-            for (var row : rows) {
-                expect(SOURCE.equals(row.at("/efficiency/workspace/headSha").asText()),"Pinned source revision");
-                if (AGENT.equals(row.at("/efficiency/harness/agent").asText()))
-                    expect(MODEL.equals(row.path("model").asText()) && row.path("turns").asInt()==task.turns,
-                        "Signed model and turns");
-            }
-            record(task,db.exists("SELECT 1 FROM coordination_runs WHERE \"executionId\"=? AND phase='ACCEPTED'",execution),rows);
         }
-        var output = report().put("staticPrefixBytes",prefix.length).put("memory",memory).put("compaction",compact);
-        expect(attempts == 9 && workers == 3 && accepted == 3 && excluded == 0 && duplicates == 0, "Complete workload");
-        expect(coverage.equals(object("durationMs",9,"inputTokens",3,"outputTokens",3,"cachedInputTokens",3,"cacheWriteTokens",2))
-            && input == 1200 && cached == 256, "Persisted usage and timing");
+        var output=checkedReport();
+        if (paired) {
+            var repeated=warm.checkedReport();
+            for (String key : List.of("sourceRevision","provider","model","connectionRevision","staticPrefixBytes","reported"))
+                expect(output.get(key).equals(repeated.get(key)),"Changed pair identity");
+            String commandLine=output.remove("reproduce").asText()+" --paired";
+            repeated.remove("reproduce");
+            output=object("schemaVersion",1,"reproduce",commandLine,"pairs",Scenario.values().length,
+                "boundary","Cold starts with an empty peer prefix. Warm checks the retained prefix on the same connection.",
+                "tokenUsage","Fixed scripted counters. No live provider or billing measurements.",
+                "cold",output,"warm",repeated);
+        }
         System.out.println(MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(output));
+    }
+
+    private void execute(Db db,ObjectNode command,Path repo,Scenario task,String side) throws Exception {
+        requestBytes.removeAll();
+        scenario = task;
+        var start = command.deepCopy().put("goal",task.goal).put("idempotencyKey",side+task.name());
+        long before=System.nanoTime();
+        String execution;
+        if (task == Scenario.EDIT) {
+            execution = approval(db,start,"approve");
+        } else {
+            var receipt = api("/workbench/commands/start-team-run",start).path("result");
+            run(db,receipt.path("runId").asText(),"ACCEPTED");
+            execution = receipt.path("executionId").asText();
+        }
+        long duration=(System.nanoTime()-before)/1_000_000;
+        expect(ORIGINAL.equals(Files.readString(repo.resolve(FILE))), "Source checkout changed");
+        var rows = db.query("""
+            SELECT a."invocationId", a.status, a.efficiency, i.status AS inbox,
+                   i.payload->'metadata'->>'model' AS model, i.payload->'metadata'->'turns' AS turns
+            FROM step_attempts a LEFT JOIN result_inbox i
+              ON i."stepAttemptId"=a.id AND i."invocationId"=a."invocationId"
+            WHERE a."executionId"=? ORDER BY a."createdAt"
+            """,execution);
+        for (var row : rows) {
+            expect(SOURCE.equals(row.at("/efficiency/workspace/headSha").asText()),"Pinned source revision");
+            if (AGENT.equals(row.at("/efficiency/harness/agent").asText()))
+                expect(MODEL.equals(row.path("model").asText()) && row.path("turns").asInt()==task.turns,
+                    "Signed model and turns");
+        }
+        var projection=api("/workbench/executions/"+execution,null);
+        var groups=projection.at("/efficiency/usageGroups");
+        expect(groups.size()==3 && projection.at("/efficiency/attemptCount").asInt()==3,"One attempt per role");
+        var roles=new HashSet<String>();
+        for (var g:groups) {
+            roles.add(g.path("role").asText());
+            if ("worker".equals(g.path("role").asText())) {
+                expect(MODEL.equals(g.path("model").asText()) && "observed".equals(g.path("modelSource").asText())
+                    && "local-chat".equals(g.path("provider").asText()) && g.at("/coverage/compatible").asInt()==1
+                    && g.path("inclusiveInputTokens").asInt()==(task.turns==3?600:300)
+                    && g.path("cachedInputTokens").asInt()==64*(task.turns-1),"Projected signed usage");
+            } else expect(g.path("cachedInputShare").isNull(),"No invented coordinator usage");
+        }
+        expect(roles.equals(Set.of("planner","worker","verifier")),"Role isolation");
+        record(task,db.exists("SELECT 1 FROM coordination_runs WHERE \"executionId\"=? AND phase='ACCEPTED'",execution),rows);
+        elapsedMs+=duration;
+        ((ObjectNode)tasks.get(tasks.size()-1)).put("latencyMs",duration);
+    }
+
+    private ObjectNode checkedReport() {
+        expect(attempts==9 && workers==3 && accepted==3 && excluded==0 && duplicates==0,"Complete workload");
+        for (var task:tasks) for (var observation:task.path("attempts"))
+            expect("success".equals(observation.path("outcome").asText()),"Every measured attempt must succeed");
+        expect(coverage.equals(object("durationMs",9,"inputTokens",3,"outputTokens",3,"cachedInputTokens",3,"cacheWriteTokens",2))
+            && input==1200 && cached==256 && comparable,"Persisted usage and timing");
+        return report().put("staticPrefixBytes",prefix.length).put("memory",memory).put("compaction",compact)
+            .put("meanTaskLatencyMs",(double)elapsedMs/accepted);
     }
 
     private final Set<String> applied = new HashSet<>();
@@ -207,6 +262,7 @@ public final class EfficiencyBaselineCheck {
     }
 
     public static void main(String[] args) {
+        EfficiencyProjectionCheck.run();
         var check = new EfficiencyBaselineCheck(false,false);
         var counted = sample("private",object("inputTokens",8,"cachedInputTokens",2,"cacheWriteTokens",0));
         var ignored = counted.deepCopy().put("inbox","RECEIVED").put("invocationId","pending");
