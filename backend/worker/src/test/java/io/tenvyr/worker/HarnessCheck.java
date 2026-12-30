@@ -127,11 +127,14 @@ public final class HarnessCheck {
                     if (probes.incrementAndGet() == 1) return; // Lose the first heartbeat response during restart.
                     result = Json.object("active", true);
                 } else if (tool.equals("turn_start") || tool.equals("turn_finish")) {
-                    check(body.path("callId").asText().matches("turn:[1-3]") && body.path("arguments").isEmpty(),
-                        "Bounded turn with unknown token usage");
+                    var scope = tool.equals("turn_start") && turns.get()>=4
+                        ? Json.object("account","fixture","model","local") : Json.object();
+                    check(body.path("callId").asText().matches("turn:[1-3]") && scope.equals(body.get("arguments")),
+                        "Bounded turn and opt-in scope");
                     if (tool.equals("turn_start")) {
                         check(settled.get() == turns.get(), "Previous turn settled");
                         result = Json.object("maxTokens", 1024 - turns.get(), "timeoutMs", 30000);
+                        if (turns.get()==4) result.set("untrustedProjectMemory",Json.object("language","java"));
                     } else {
                         check(settled.incrementAndGet() == turns.get(), "Settle each inference once");
                         result = Json.object("settled", true);
@@ -140,9 +143,10 @@ public final class HarnessCheck {
                     int count = requests.incrementAndGet();
                     check(body.path("callId").asText().equals("read1") && tool.equals("read_file")
                         && body.path("arguments").equals(Json.object("path", "src/a.txt")), "Tool envelope");
-                    status = count <= 2 ? 200 : 403;
+                    status = count == 3 ? 403 : 200;
                     result = Json.object("text", count <= 2 ? "leased-result" : DATA,
                         "artifactId", "ea953134-4aac-40a7-bdc7-79be9eab9f91");
+                    if (count==4) result.put("text",DATA.repeat(300)).put("truncated",true).put("startLine",5);
                 }
                 byte[] response = Json.stringify(result).getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -183,6 +187,30 @@ public final class HarnessCheck {
             check(prefixes.size() == 4 && prefixes.stream().allMatch(p -> Arrays.equals(p, prefixes.get(0))),
                 "Workspace prefix survives changing turn limits and tool results");
             check(settled.get() == 4 && turns.get() == 4 && requests.get() == 3, "No inference after denial");
+
+            var scoped = new WorkspaceTools(origin,"read_file",Map.of("TENVYR_HARNESS_COMPACTION","true",
+                "TENVYR_HARNESS_MEMORY_ACCOUNT","fixture"));
+            Harness compact = new Harness("local",(request,signal,deadline) -> {
+                int turn = turns.incrementAndGet();
+                var user = Json.parse(request.at("/messages/1/content").asText());
+                check(!request.toString().contains(DATA) && !request.toString().contains("apply_patch"),
+                    "Untrusted facts cannot expand tools or forward oversized output");
+                if (turn==5) {
+                    check("java".equals(user.at("/untrustedProjectMemory/language").asText()),"Scoped recall in user data");
+                    return READ;
+                }
+                check(!user.has("untrustedProjectMemory"),"No stale recall after deletion");
+                var result = Json.parse(request.at("/messages/3/content").asText());
+                check(result.path("truncated").asBoolean() && result.path("sourceTruncated").asBoolean()
+                    && result.path("startLine").asInt()==5 && result.path("originalBytes").asInt()>8192
+                    && result.hasNonNull("artifactId") && result.hasNonNull("resultSha256"),"Bounded evidence with provenance");
+                return reply("stop",Json.object("content","done"));
+            },TOOLS,scoped);
+            var limited = WorkerCheck.execute(root,config,(ctx,ignored)->{
+                ctx.invocation.set("metadata",metadata);
+                return compact.execute(ctx,task);
+            });
+            check("done".equals(limited.at("/output/answer").asText()) && settled.get()==6,"Bounded memory turns");
         } finally {
             server.stop(0);
         }

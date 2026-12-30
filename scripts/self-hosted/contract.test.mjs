@@ -759,7 +759,8 @@ test("the canonical backup inventory matches the authoritative entity/schema inv
   assert.ok(backupSet.has("workspace_executions"));
   assert.ok(backupSet.has("handoffs"));
   assert.ok(backupSet.has("harness_tool_calls"));
-  assert.equal(TABLES.length, 37);
+  assert.ok(backupSet.has("harness_project_memory"));
+  assert.equal(TABLES.length, 38);
 });
 
 test("restore verifies BEFORE quiescing and swaps via a rollback-capable state machine", async () => {

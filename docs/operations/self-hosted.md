@@ -3,8 +3,10 @@ title: "Single-owner self-hosted deployment"
 status: current
 audience:
   - operator
-last_verified: 2026-12-24
+last_verified: 2026-12-30
 sources:
+  - backend/operations/src/main/java/io/tenvyr/operations/Anchors.java
+  - scripts/self-hosted/anchors.mjs
   - docker-compose.self-hosted.yml
   - scripts/self-hosted/recovery.test.mjs
   - docker-compose.yml
@@ -124,7 +126,7 @@ operator fills values from their own secret store. No installer framework.
   (custom format) is restored into an isolated verification database
   (`tenvyr_backup_verify`, bounded and dropped before/after); ALL manifest
   anchors (migration ledger fingerprint, table inventory/count
-  fingerprint over the complete authoritative 37-table set, plan revision
+  fingerprint over the complete authoritative 38-table set, plan revision
   hash-ledger fingerprint, execution provenance anchor, terminal
   Capsule/export anchor) are computed FROM THE RESTORED DUMP — never from
   the live database — and proven structurally valid. Only then is the

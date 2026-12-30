@@ -4,8 +4,12 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 sources:
+  - backend/control-plane/src/main/java/io/tenvyr/control/runtime/HarnessMemory.java
+  - backend/control-plane/src/test/java/io/tenvyr/control/HarnessMemoryCheck.java
+  - backend/worker/src/main/java/io/tenvyr/worker/WorkspaceTools.java
+  - docs/reference/efficiency-context-replay-v1.json
   - backend/control-plane/src/main/java/io/tenvyr/control/authority/ContextDomain.java
   - backend/control-plane/src/main/java/io/tenvyr/control/engine/ResultInboxService.java
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java
@@ -133,6 +137,44 @@ The small sample and timing variation preclude a speedup claim. A provider
 can reformat chat requests before tokenization. Matching HTTP bytes alone
 cannot establish a cache hit or a reduction in billed usage.
 
+## Phase 4C replay
+
+The [recorded runs](../../reference/efficiency-context-replay-v1.json)
+use the [4A workload](#phase-4a-workload) with the same pinned revision,
+provider, model, connection revision and acceptance checks. Follow the
+database and build steps above, then run each configuration separately.
+
+```sh
+pnpm --silent backend:baseline
+pnpm --silent backend:baseline --compact
+pnpm --silent backend:baseline --memory
+pnpm --silent backend:baseline --compact --memory
+```
+
+Each run accepted 3/3 tasks and applied 9/9 attempts with durations for all
+nine, no exclusions and no duplicates. Each sent seven HTTP requests with
+the same 2,885-byte static prefix. The table sums the UTF-8 request bodies
+and the three worker attempt durations, including approval time.
+
+| Features | Request bytes | Change vs both off | Worker time (ms) |
+| --- | ---: | ---: | ---: |
+| Both off | 23,664 | 0 | 7,439 |
+| Compaction only | 23,619 | -45 | 6,575 |
+| Memory only | 24,189 | +525 | 11,456 |
+| Both on | 24,144 | +480 | 8,666 |
+
+Compaction shortened the earlier read in the third REPEAT request. The
+fixture opted in to two facts, `language` and `buildTool`, which added
+bytes to each request with memory enabled. See
+[selective context and project memory](../workers/tenvyr-harness.md#selective-context-and-project-memory)
+for the access checks, limits and operator controls.
+
+The scripted peer reported 1,200 inclusive input tokens, 76 output tokens
+and 256 cache reads in every run, with coverage of 3/3 model attempts.
+Only 2/3 reported cache writes. The handoff left writes unknown. These
+measurements establish request sizes and correctness on this fixture.
+Timing varies, and scripted counts cannot establish provider savings.
+
 ## ContextBundle identity (Deliverable A)
 
 `ContextBundleV1` is the deterministic identity of the exact bounded context
@@ -255,13 +297,11 @@ mapping exercise and is NOT reimplemented here.
 
 ## Tool output compaction
 
-`rtk-compress` and related scripts are developer-only tooling (see
-`docs/development/tooling/output-compression.md`); nothing in the P3 slice
-wires them into production. The production invariant their design suggests
-already exists: raw worker output is preserved as evidence (`result_inbox`,
-artifacts) while the bounded projection (`context.tenvyr` envelope, bounded
-verifier aggregation) is what the agent receives. No LLM summarization was
-added.
+The [Phase 4C replay](#phase-4c-replay) exercises the leased worker's
+optional deterministic compaction. It preserves provenance and keeps
+the original evidence under the existing retention policy. It does not
+write project memory or invoke another model. `rtk-compress` remains a
+[developer tool](../../development/tooling/output-compression.md).
 
 ## Operator projection (Deliverable E)
 

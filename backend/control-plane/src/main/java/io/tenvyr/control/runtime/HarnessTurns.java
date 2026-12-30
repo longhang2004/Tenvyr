@@ -51,7 +51,8 @@ public final class HarnessTurns {
         boolean delegation="delegate".equals(op);
         int turn=delegation?0:id.charAt(5)-'0';
         if ("turn_start".equals(op) || delegation) {
-            if ((!delegation && !args.isEmpty()) || tx.exists("SELECT 1 FROM budget_reservations WHERE \"actionRef\"=?",ref)
+            boolean memory = args.size()==2 && args.path("account").isTextual() && args.path("model").isTextual();
+            if ((!delegation && !args.isEmpty() && !memory) || tx.exists("SELECT 1 FROM budget_reservations WHERE \"actionRef\"=?",ref)
                     || turn>1 && !tx.exists("""
                         SELECT 1 FROM budget_reservations WHERE "actionRef"=?
                         GROUP BY "actionRef" HAVING bool_and(status IN ('RELEASED','COMMITTED'))

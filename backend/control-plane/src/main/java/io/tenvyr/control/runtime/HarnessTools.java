@@ -18,6 +18,7 @@ public final class HarnessTools {
     private static final Set<String> FIELDS = Set.of("schemaVersion","executionId","invocationId","callId","tool","arguments");
     private final Db db;
     private final HarnessTurns turns;
+    private final HarnessMemory memory;
     private final HarnessMcp mcp;
     private final AgentTransportConfig transport;
     private final AuthorityServices authority;
@@ -53,6 +54,20 @@ public final class HarnessTools {
         launcher = binary.toString();
         mcp=Arrays.asList(env.getOrDefault("TENVYR_HARNESS_WORKSPACE_TOOLS","").split(",")).contains("mcp_lookup")
             ? new HarnessMcp(launcher,env) : null;
+        memory = env.containsKey("TENVYR_HARNESS_MEMORY_ACCOUNT")
+            ? new HarnessMemory(allowedRoot,env,profile.bearer(),profile.secret(),tx -> Json.hash(Json.array(
+                transport.descriptor(AGENT), policyHash(tx,"")))) : null;
+    }
+
+    public void register(Http http) {
+        http.route("POST","/internal/harness/tools",this::handle);
+        if (memory != null) http.route("POST","/internal/harness/memory",r -> memory.handle(db,r));
+    }
+
+    private String policyHash(Db tx,String budget) {
+        JsonNode snapshot = policy.isConfigured() ? policy.loadSnapshot(tx.connection()) : null;
+        return Json.hash(Json.array(snapshot == null ? null : snapshot.get("hash"),schema.tools(),
+            allowedRoot.toString(),turns.limits,turns.micros,budget,mcp==null?null:mcp.identity));
     }
 
     public Http.Response handle(Http.Request request) throws IOException {
@@ -76,7 +91,16 @@ public final class HarnessTools {
             if (Set.of("turn_start","turn_finish","turn_check").contains(Json.text(call,"tool"))) {
                 ObjectNode reply=db.transaction(tx->{
                     ObjectNode row=active(tx,call,grant,true);
-                    return row==null?null:turns.handle(tx,call,row);
+                    if (row==null) return null;
+                    ObjectNode result = turns.handle(tx,call,row);
+                    if (memory!=null && result!=null && "turn_start".equals(Json.text(call,"tool"))) {
+                        JsonNode summary = memory.recall(tx,row,call.get("arguments"),leases);
+                        if (summary!=null) {
+                            if (active(tx,call,grant,false)==null) throw new RuntimeFailure("LEASE_NOT_AVAILABLE","Lease expired");
+                            result.set("untrustedProjectMemory",summary);
+                        }
+                    }
+                    return result;
                 });
                 return reply==null?refused(403):Http.json(200,reply);
             }
@@ -85,7 +109,8 @@ public final class HarnessTools {
             if (claim == null) return refused(403);
             if (!claim.path("owner").asBoolean()) return replay(claim);
             return db.transaction(tx -> run(tx, call, grant, claim));
-        } catch (Db.Failure | AuthorityError error) { return refused(503); }
+        } catch (RuntimeFailure denied) { return refused(403); }
+        catch (Db.Failure | AuthorityError error) { return refused(503); }
     }
 
     private static boolean matches(JsonNode call,String key,String pattern) {
@@ -146,9 +171,7 @@ public final class HarnessTools {
         JsonNode inv = row.get("invocation"), lease = row.get("lease");
         String tool = call.get("tool").textValue();
         boolean enabled = schema.valid(tool,call.get("arguments"));
-        JsonNode snapshot = policy.isConfigured() ? policy.loadSnapshot(tx.connection()) : null;
-        String policyHash = Json.hash(Json.array(snapshot == null ? null : snapshot.get("hash"),schema.tools(),
-            allowedRoot.toString(),turns.limits,turns.micros,row.at("/config/budgetAccountId").asText(""),mcp==null?null:mcp.identity));
+        String policyHash = policyHash(tx,row.at("/config/budgetAccountId").asText(""));
         String hash = Json.hash(Json.array(call,"worker","local-operator",row.get("executor"),WorkspaceExecutionService.identity(lease),
             policyHash,Json.hash(inv.get("input"))));
         ObjectNode existing = tx.one("""
@@ -161,6 +184,7 @@ public final class HarnessTools {
             if (!enabled) return null;
             if ("delegate".equals(tool) && "CLAIMED".equals(Json.text(existing,"status")))
                 return childResult(tx,existing);
+            if ("COMPLETED".equals(Json.text(existing,"status"))) leases.verifyLease(row.get("workspace"),lease);
             if (!"WAITING".equals(Json.text(existing,"status"))) return existing;
             ObjectNode approval = tx.one("""
                 SELECT status,"proposalHash","expiresAt">clock_timestamp() AS live FROM approval_requests
@@ -186,7 +210,7 @@ public final class HarnessTools {
         }
         if (tx.exists("SELECT 1 FROM harness_tool_calls WHERE \"stepAttemptId\"=? OFFSET 6",row.get("attempt"))) return null;
         String effect = enabled ? "ALLOW" : "DENY";
-        if (enabled && snapshot != null) effect = policy.evaluate(proposal,tx.connection()).path("effect").asText();
+        if (enabled && policy.isConfigured()) effect = policy.evaluate(proposal,tx.connection()).path("effect").asText();
         boolean patch = "apply_patch".equals(tool);
         boolean protectedTool = "mcp_lookup".equals(tool) || patch || "check_patch".equals(tool) || "delegate".equals(tool);
         if (protectedTool && !"DENY".equals(effect)) effect = "REQUIRE_APPROVAL";
@@ -275,6 +299,20 @@ public final class HarnessTools {
             """,claim.get("id"));
     }
 
+    private ObjectNode artifact(Db tx,ObjectNode active,JsonNode call) {
+        // Only replay read evidence already produced for this worker under the same lease and policy.
+        ObjectNode source = tx.one("""
+            SELECT tool,result FROM harness_tool_calls WHERE id=? AND "stepAttemptId"=? AND "workspaceExecutionId"=?
+              AND role='worker' AND status='COMPLETED' AND tool IN ('read_file','search','diff') AND "policyHash"=?
+            """,call.at("/arguments/artifactId"),active.get("attempt"),active.at("/lease/id"),
+            policyHash(tx,active.at("/config/budgetAccountId").asText("")));
+        if (source==null || !source.path("result").isObject()) throw new RuntimeFailure("ARTIFACT_DENIED","No matching evidence");
+        ObjectNode data = (ObjectNode)source.get("result");
+        data.set("sourceArtifactId",call.at("/arguments/artifactId"));
+        data.set("sourceTool",source.get("tool"));
+        return data;
+    }
+
     private Http.Response run(Db tx, JsonNode call, String grant, ObjectNode claim) {
         ObjectNode row = active(tx,call,grant,false);
         JsonNode result = null;
@@ -285,9 +323,11 @@ public final class HarnessTools {
                 java.util.function.BooleanSupplier live=()->authorized(tx,call,grant,claim)
                     && (lookupRef==null || HarnessTurns.timeRemaining(tx,lookupRef));
                 if (live.getAsBoolean()) {
-                    ObjectNode data = "mcp_lookup".equals(Json.text(call,"tool"))
-                        ? mcp.lookup(call.get("arguments"),live)
-                        : WorkspaceRead.execute(launcher,row.get("lease"),row.get("workspace"),call,live);
+                    ObjectNode data = switch (Json.text(call,"tool")) {
+                        case "mcp_lookup" -> mcp.lookup(call.get("arguments"),live);
+                        case "read_artifact" -> artifact(tx,row,call);
+                        default -> WorkspaceRead.execute(launcher,row.get("lease"),row.get("workspace"),call,live);
+                    };
                     if (active(tx,call,grant,false) != null) result = data.put("artifactId",Json.text(claim,"id"));
                 }
             } catch (RuntimeFailure | IllegalArgumentException refused) {

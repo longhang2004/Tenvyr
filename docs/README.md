@@ -5,7 +5,7 @@ audience:
   - developer
   - operator
   - product
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 sources:
   - package.json
   - docs/reference/implementation-status.json
@@ -106,6 +106,7 @@ Developer tooling is not a Tenvyr production runtime feature.
 ## Roadmap, plans, and history
 
 - [Multi-agent orchestrator, five-phase plan](plans/active/multi-agent-orchestrator/PLAN.md) (active through Phase 5)
+  - Phase 4C includes [selective context and opt-in memory](architecture/workers/tenvyr-harness.md#selective-context-and-project-memory) and the [replay matrix](architecture/executors/invocation-efficiency.md#phase-4c-replay).
   - Phase 4B verifies the [prompt prefix and replay results](architecture/executors/invocation-efficiency.md#phase-4b-prompt-prefix).
   - Phase 4A has a [reproducible workload](architecture/executors/invocation-efficiency.md#phase-4a-workload) and [redacted sample](reference/efficiency-baseline-v1.json).
   - Phase 3 completed locally. See the [harness guide](architecture/workers/tenvyr-harness.md), [plan](archive/plans/multi-agent-orchestrator/PHASE_3.md) and [verification report](archive/plans/multi-agent-orchestrator/PHASE_3_REPORT.md).

@@ -277,5 +277,14 @@
     "source": "services/orchestrator/src/database/migrations/1722270030000-HarnessApprovals.ts",
     "upStatements": 1,
     "downStatements": 2
+  },
+  {
+    "timestamp": 1722270031000,
+    "name": "HarnessProjectMemory1722270031000",
+    "up": "HarnessProjectMemory1722270031000.up.json",
+    "down": "HarnessProjectMemory1722270031000.down.json",
+    "source": "services/orchestrator/src/database/migrations/1722270031000-HarnessProjectMemory.ts",
+    "upStatements": 1,
+    "downStatements": 1
   }
 ]

@@ -4,7 +4,7 @@ status: planned
 audience:
   - developer
   - product
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 sources:
   - contracts/schemas/agent-result.v1.schema.json
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/Coordination.java
@@ -20,7 +20,8 @@ for the approved tool profiles and Docker build limitation. Live subscription
 validation remains an optional separate check. Phase 4A has a
 [reproducible baseline](../../../architecture/executors/invocation-efficiency.md#phase-4a-workload).
 Phase 4B has a [measured replay](../../../architecture/executors/invocation-efficiency.md#phase-4b-prompt-prefix).
-Phases 4C–4D and 5 remain planned.
+Phase 4C adds [selective context and project memory](../../../architecture/workers/tenvyr-harness.md#selective-context-and-project-memory).
+Phases 4D and 5 remain planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -217,10 +218,9 @@ prompt construction. Use `ContextDomain`, `WorkbenchProjectionService` and
 2. **Prompt layout, completed locally.** The [pinned replay](../../../reference/efficiency-prefix-replay-v1.json)
    verifies a stable prefix through the system message. Changes to tool
    permissions or safety instructions must change that prefix.
-3. **Selective context, 3–5 days.** Retrieve only authorized files and
-   artifacts, bound long tool output, summarize old turns with provenance.
-   Give project memory explicit opt-in, view, edit, deletion and invalidation
-   on revision or account changes. Exclude secrets and raw transcripts.
+3. **Selective context, completed locally.** The [Phase 4C replay](../../../architecture/executors/invocation-efficiency.md#phase-4c-replay)
+   exercises independent switches for tool history compaction and
+   operator-selected project facts. The local HTTP account label is explicit.
 4. **Report, 2–3 days.** Normalize provider-specific token semantics. Show
    cached / inclusive input only for compatible observations with a positive
    denominator. Separate subscription quota from billed API cost. Show

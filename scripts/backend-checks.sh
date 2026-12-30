@@ -20,10 +20,14 @@ run_baseline() {
     GIT_AUTHOR_NAME=Tenvyr GIT_COMMITTER_NAME=Tenvyr \
     GIT_AUTHOR_EMAIL=test@example.invalid GIT_COMMITTER_EMAIL=test@example.invalid \
     GIT_AUTHOR_DATE=2025-01-01T00:00:00Z GIT_COMMITTER_DATE=2025-01-01T00:00:00Z \
-    run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck --baseline
+    run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck --baseline "$@"
 }
 if [ "$TENVYR_CHECK_MODE" = --baseline ]; then
-  run_baseline
+  shift
+  for feature in "$@"; do
+    case "$feature" in --compact|--memory) ;; *) echo 'Expected --compact or --memory' >&2; exit 2 ;; esac
+  done
+  run_baseline "$@"
   exit 0
 fi
 run_check platform io.tenvyr.platform.FoundationCheck
@@ -54,6 +58,8 @@ if [ "$TENVYR_CHECK_MODE" = --integration ]; then
   run_check control-plane io.tenvyr.control.runtime.HarnessMcpCheck
   run_check control-plane io.tenvyr.control.HarnessWorkspaceIntegrationCheck
   run_baseline >/dev/null
+  run_baseline --compact >/dev/null
+  run_baseline --memory >/dev/null
   run_check gateway io.tenvyr.gateway.GatewayCheck
   node scripts/backend-socketio-check.mjs
   run_check agents io.tenvyr.agents.AgentIntegrationCheck

@@ -33,6 +33,7 @@ export const TABLES = [
   "step_executions",
   "step_attempts",
   "harness_tool_calls",
+  "harness_project_memory",
   "workspaces",
   "dispatch_outbox",
   "result_inbox",

@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-29
+last_verified: 2026-12-30
 sources:
   - backend/pom.xml
   - backend/Dockerfile
@@ -58,7 +58,7 @@ wildcard or empty allow-lists fail at startup. Gateway's separate Socket.IO
 origin policy retains loopback browser origins by default.
 
 Readiness verifies every expected migration name and timestamp in the current
-schema. The core ledger has 31 entries through `HarnessApprovals1722270030000`.
+schema. The core ledger has 32 entries through `HarnessProjectMemory1722270031000`.
 The review service migrates its own schema with Flyway. Its integration test
 checks that startup preserves all core migration identities in order.
 JDBC reads and writes use UTC
