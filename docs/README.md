@@ -107,7 +107,9 @@ Developer tooling is not a Tenvyr production runtime feature.
 
 ## Roadmap, plans, and history
 
-- [Multi-agent orchestrator, five-phase plan](plans/active/multi-agent-orchestrator/PLAN.md) (active through Phase 5)
+- [Multi-agent orchestrator, five-phase plan](archive/plans/multi-agent-orchestrator/PLAN.md) (completed for local use)
+  - Phase 5D verifies [signed Linux installation and upgrades](operations/desktop-shell.md#signed-linux-distribution).
+  - Phase 5C adds [managed local services](operations/desktop-shell.md#managed-services).
   - Phase 5B adds a [Tauri Workbench window](operations/desktop-shell.md).
   - Phase 5A measures the [local desktop backend](operations/desktop-packaging.md).
   - Phase 4D adds [usage accounting](architecture/executors/invocation-efficiency.md#workbench-usage-accounting) and a [paired replay](architecture/executors/invocation-efficiency.md#phase-4d-paired-replay).

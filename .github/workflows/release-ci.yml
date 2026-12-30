@@ -320,21 +320,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
-      CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_INCREMENTAL: 0
-      POSTGRES_DB: tenvyr_desktop_test
-      POSTGRES_PASSWORD: postgres
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: tenvyr_desktop_test
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d tenvyr_desktop_test"
-          --health-interval 5s --health-timeout 3s --health-retries 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -357,16 +343,17 @@ jobs:
       - name: Install Linux webview and driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-remove libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb
+          sudo apt-get install -y --no-remove libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb postgresql-16
       - name: Build static Workbench and test native permissions
         run: |
           pnpm --filter frontend install --frozen-lockfile
           pnpm desktop:assets
-          cargo test --locked --manifest-path desktop/Cargo.toml
-          cargo build --locked --manifest-path desktop/Cargo.toml
-      - name: Exercise Tauri with the Java gateway and a fresh control plane
+          cargo test --release --locked --manifest-path desktop/Cargo.toml
+          cargo build --release --locked --manifest-path desktop/Cargo.toml
+      - name: Test managed recovery and the signed installation in Tauri
         run: |
           pnpm backend:build
+          pnpm desktop:test
           xvfb-run -a dbus-run-session -- node scripts/desktop-smoke.mjs
 
   rust-executor-host:

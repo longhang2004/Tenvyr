@@ -33,7 +33,7 @@ sources:
 
 # Phase 2 verification report
 
-[Run the CLI](../../../operations/tenvyr-cli.md) · [Acceptance plan](PHASE_2.md) · [Roadmap](../../../plans/active/multi-agent-orchestrator/PLAN.md)
+[Run the CLI](../../../operations/tenvyr-cli.md) · [Acceptance plan](PHASE_2.md) · [Roadmap](PLAN.md)
 
 **Phase 2 passed local acceptance on WSL2.** The Docker cold start,
 backend integration suite and Chromium Workbench checks used a local

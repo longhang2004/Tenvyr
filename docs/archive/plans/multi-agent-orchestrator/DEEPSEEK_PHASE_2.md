@@ -10,7 +10,7 @@ audience:
 last_verified: 2026-12-22
 sources:
   - docs/archive/plans/multi-agent-orchestrator/PHASE_2.md
-  - docs/plans/active/multi-agent-orchestrator/PLAN.md
+  - docs/archive/plans/multi-agent-orchestrator/PLAN.md
   - docs/archive/plans/interactive-cli/PLAN.md
   - docs/README.md
 ---

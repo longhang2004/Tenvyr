@@ -25,7 +25,7 @@ sources:
 **Completed for local use.** See the [verification report](PHASE_3_REPORT.md)
 for the tested scope, remaining release checks and limitations. This plan
 records the work after [Phase 2](PHASE_2_REPORT.md) in the
-[orchestrator roadmap](../../../plans/active/multi-agent-orchestrator/PLAN.md).
+[orchestrator roadmap](PLAN.md).
 Use the [ledger](../../../reference/implementation-status.json) for current
 capabilities.
 
