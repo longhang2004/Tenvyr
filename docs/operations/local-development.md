@@ -40,7 +40,8 @@ python3 -m venv .venv
 Follow the [Linux desktop shell guide](desktop-shell.md) to build a Tauri
 window. `pnpm desktop:start` manages a private PostgreSQL 16 cluster,
 executor, control plane and paired gateway on Linux x86-64. Run `pnpm desktop:assets`
-to build only the static React assets.
+to build only the static React assets. See [signed Linux distribution](desktop-shell.md#signed-linux-distribution)
+for the release build, installation and recovery commands.
 
 ## Measure the local backend
 

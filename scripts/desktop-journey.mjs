@@ -76,7 +76,7 @@ export function desktopApi(data) {
   const record = JSON.parse(readFileSync(join(data, "runtime.json"), "utf8"));
   return async (path, body) => {
     const response = await fetch(gateway + "/api" + path, {
-      method: body ? "POST" : "GET", headers: { ...headers(record), "Content-Type": "application/json" },
+      method: body ? "POST" : "GET", headers: { ...headers(record), Connection: "close", "Content-Type": "application/json" },
       body: JSON.stringify(body), redirect: "error", signal: AbortSignal.timeout(30_000),
     });
     const value = await response.json();

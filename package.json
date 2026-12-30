@@ -24,6 +24,7 @@
     "desktop:stop": "node desktop/runtime.mjs stop",
     "desktop:attach": "desktop/target/debug/tenvyr-desktop",
     "desktop:test": "node --test scripts/desktop-lifecycle.test.mjs",
+    "desktop:release": "pnpm desktop:assets && cargo build --locked --release --manifest-path desktop/Cargo.toml",
     "desktop:probe": "sh scripts/desktop-probe.sh",
     "backend:baseline": "sh scripts/backend-checks.sh --baseline",
     "backend:integration": "sh scripts/backend-checks.sh --integration",

@@ -1,23 +1,29 @@
-// Run from the repo root on a disposable Linux runner with WebKitWebDriver.
+// One disposable home, a short-lived test signer and a real installed WebKit window.
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { randomBytes } from "node:crypto";
-import { resolve } from "node:path";
+import { execFileSync, spawn } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { gateway, headers } from "../desktop/runtime.mjs";
+import { desktopApi, team } from "./desktop-journey.mjs";
 
-const children = [];
-const token = randomBytes(32).toString("hex");
-const paired = { TENVYR_DESKTOP_TOKEN: token };
-const auth = { Origin: "tauri://localhost", Authorization: "Bearer " + token };
-const gateway = "http://127.0.0.1:7315/desktop";
+const home = mkdtempSync(join(tmpdir(), "tenvyr-install-"));
+const data = join(home, ".local/share/tenvyr-desktop");
+const app = join(data, "current/app");
+const install = (...args) => command("scripts/desktop-release.mjs", ...args);
+const manage = action => command(join(app, "desktop/runtime.mjs"), action);
+// A synchronous stop and restart can leave pooled sockets for the old gateway.
+const testHeaders = () => ({ ...headers(record), Connection: "close" });
 const driver = "http://127.0.0.1:4444";
-let session;
+const children = [];
+let record, session;
 
-function start(command, args, env) {
-  const child = spawn(command, args, { stdio: "inherit", env: {
-    PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8", ...env,
-  } });
-  children.push(child);
+function command(...args) {
+  return JSON.parse(execFileSync(process.execPath, args, {
+    env: { ...process.env, HOME: home }, encoding: "utf8", stdio: "pipe", timeout: 180_000,
+  }));
 }
 
 async function waitFor(label, check) {
@@ -54,7 +60,7 @@ async function exercise(execute) {
   await waitFor("submit", () => execute("return !!document.querySelector('form button[type=submit]:enabled')"));
   await execute("document.querySelector('form button[type=submit]').click()");
   await waitFor("workspace receipt", () => execute("return document.body.innerText.includes('added successfully')"));
-  const saved = await fetch(gateway + "/api/workbench/workspaces", { headers: auth }).then(r => r.json());
+  const saved = await fetch(gateway + "/api/workbench/workspaces", { headers: testHeaders() }).then(r => r.json());
   assert.ok(saved.workspaces.some(w => w.path === process.cwd()), "workspace must persist");
   await waitFor("run link", () => execute("return !!document.querySelector('a[href^=\"#/runs/new?workspaceId=\"]')"));
   await execute("document.querySelector('a[href^=\"#/runs/new?workspaceId=\"]').click()");
@@ -63,37 +69,146 @@ async function exercise(execute) {
   console.log("Desktop workspace receipt, persistence and new-run navigation passed.");
 }
 
-try {
-  assert.equal(process.env.POSTGRES_DB, "tenvyr_desktop_test", "Use a disposable desktop test database");
-  start("sh", ["scripts/java-backend.sh", "control-plane"], {
-    POSTGRES_HOST: "127.0.0.1", POSTGRES_DB: process.env.POSTGRES_DB, POSTGRES_USER: "postgres",
-    POSTGRES_PASSWORD: process.env.POSTGRES_PASSWORD, HTTP_AGENT_CALLBACK_SECRET: randomBytes(32).toString("hex"),
+const execute = (script, ...args) => webdriver("/session/" + session + "/execute/sync", { script, args });
+
+function sampleMemory() {
+  const binary = realpathSync(join(app, "desktop/target/release/tenvyr-desktop"));
+  const windowPid = readdirSync("/proc").find(pid => {
+    if (!/^\d+$/.test(pid)) return false;
+    try { return readlinkSync("/proc/" + pid + "/exe") === binary; }
+    catch { return false; }
   });
-  start("sh", ["scripts/java-backend.sh", "gateway"], paired);
-  await waitFor("control plane", async () => (await (await fetch("http://127.0.0.1:3001/health")).json()).data.ready);
-  await waitFor("desktop gateway", async () => (await fetch(gateway + "/health", { headers: auth })).ok);
-  assert.equal((await fetch(gateway + "/health")).status, 403);
-  assert.equal((await fetch(gateway + "/api/fs/dirs", { headers: auth })).status, 404);
-  start("WebKitWebDriver", ["--port=4444"], {
-    ...paired, DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
-    DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS, TAURI_WEBVIEW_AUTOMATION: "true",
-    WEBKIT_DISABLE_DMABUF_RENDERER: "1",
-  });
-  await waitFor("driver", async () => (await fetch(driver + "/status")).ok);
+  assert.ok(windowPid, "Expected the installed executable");
+  const sample = { ...record.processes, window: { pid: windowPid } };
+  for (const [name, { pid }] of Object.entries(sample)) {
+    const memory = readFileSync("/proc/" + pid + "/smaps_rollup", "utf8");
+    console.log(name, "RSS / PSS (KiB)", /^Rss:\s+(\d+)/m.exec(memory)[1], /^Pss:\s+(\d+)/m.exec(memory)[1]);
+  }
+}
+
+async function openWindow() {
+  const binary = realpathSync(join(app, "desktop/target/release/tenvyr-desktop"));
   session = (await webdriver("/session", { capabilities: { alwaysMatch: {
-    "webkitgtk:browserOptions": { binary: resolve("desktop/target/debug/tenvyr-desktop") },
+    "webkitgtk:browserOptions": { binary },
   } } })).sessionId;
-  await exercise((script, ...args) => webdriver("/session/" + session + "/execute/sync", { script, args }));
+  await waitFor("Workbench", () => execute("return !!document.querySelector('a[href=\"#/workspaces\"]')"));
+}
+
+async function closeWindow() {
+  await webdriver("/session/" + session);
+  session = undefined;
+  assert.ok((await fetch(gateway + "/health", { headers: testHeaders() })).ok, "closing leaves services running");
+}
+
+async function inspectAndDecide(id, approve) {
+  await execute("location.hash = '/runs/' + arguments[0]", id);
+  const label = approve ? "Approve & Continue" : "Deny & Halt";
+  const button = "Array.from(document.querySelectorAll('button')).find(b => b.textContent.trim() === arguments[0] && !b.disabled)";
+  await waitFor(label, () => execute("return !!" + button, label));
+  await execute(button + ".click()", "View changes");
+  await waitFor("worktree diff", () => execute("return document.body.innerText.includes('desktop-check.txt')"));
+  // Only confirm the expected action for the exact test execution.
+  await execute(`const [label, expected] = arguments;
+    window.confirm = message => message.startsWith(expected);
+    ${button}.click();`, label, (approve ? "Approve" : "Deny") + " coordinator wait on " + id + ", iteration 1?");
+  await waitFor("recorded decision", () => execute("return document.body.innerText.includes('Coordinator decision recorded.')"));
+}
+
+try {
+  const key = join(home, "test.key"), pub = join(home, "test.pub");
+  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  writeFileSync(key, privateKey.export({ format: "pem", type: "pkcs8" }), { mode: 0o600 });
+  writeFileSync(pub, publicKey.export({ format: "pem", type: "spki" }));
+  const first = join(home, "first"), second = join(home, "second");
+  install("pack", first, "0.1.0", key);
+  install("pack", second, "0.1.1", key);
+  const foreign = join(home, "foreign.pub");
+  writeFileSync(foreign, generateKeyPairSync("ed25519").publicKey.export({ format: "pem", type: "spki" }));
+  assert.throws(() => install("install", first, key), /public key/);
+  assert.throws(() => install("install", first, foreign), /signature/);
+  assert.equal(install("install", first, pub).version, "0.1.0");
+  const active = realpathSync(app);
+  for (const file of ["release.json", "app/desktop/runtime.mjs"]) {
+    const path = join(second, file), original = readFileSync(path);
+    writeFileSync(path, "modified");
+    assert.throws(() => install("upgrade", second), /signature|payload mismatch/);
+    assert.equal(realpathSync(app), active);
+    writeFileSync(path, original);
+  }
+
+  const link = join(second, "app/redirect");
+  symlinkSync(home, link);
+  assert.throws(() => install("upgrade", second), /link or special file/);
+  rmSync(link);
+  const metadata = join(second, "release.json"), signature = join(second, "release.sig");
+  const bytes = readFileSync(metadata);
+  const incompatible = Buffer.from(JSON.stringify({ ...JSON.parse(bytes), schema: "0".repeat(64) }));
+  writeFileSync(metadata, incompatible);
+  writeFileSync(signature, sign(null, incompatible, privateKey));
+  assert.throws(() => install("upgrade", second), /Migration set differs/);
+  assert.equal(realpathSync(app), active);
+  writeFileSync(metadata, bytes);
+  writeFileSync(signature, sign(null, bytes, privateKey));
+  const started = performance.now();
+  assert.equal(manage("up").started.length, 4);
+  console.log("Installed backend readiness (ms)", Math.round(performance.now() - started));
+  record = JSON.parse(readFileSync(join(data, "runtime.json"), "utf8"));
+  assert.throws(() => install("upgrade", second), /Stop the owned/);
+  assert.equal((await fetch(gateway + "/health", { headers: { Connection: "close" } })).status, 403);
+  assert.equal((await fetch(gateway + "/api/fs/dirs", { headers: testHeaders() })).status, 404);
+  children.push(spawn("WebKitWebDriver", ["--port=4444"], { stdio: "inherit", env: {
+    HOME: home, PATH: process.env.PATH, LANG: "C.UTF-8", DISPLAY: process.env.DISPLAY,
+    XAUTHORITY: process.env.XAUTHORITY, DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+    TENVYR_DESKTOP_TOKEN: record.pairing, TAURI_WEBVIEW_AUTOMATION: "true", WEBKIT_DISABLE_DMABUF_RENDERER: "1",
+  } }));
+  await waitFor("driver", async () => (await fetch(driver + "/status")).ok);
+  const opening = performance.now();
+  await openWindow();
+  console.log("WebDriver session to Workbench navigation (ms)", Math.round(performance.now() - opening));
+  sampleMemory();
+  await exercise(execute);
   const denied = await webdriver("/session/" + session + "/execute/async", {
     script: `const done = arguments[0];
       window.__TAURI_INTERNALS__.invoke("gateway_request", {method: "GET", path: "/api/fs/dirs", body: null})
         .then(() => done(false), () => done(true));`, args: [],
   });
   assert.equal(denied, true, "renderer must not browse the host through IPC");
-  await webdriver("/session/" + session);
-  session = undefined;
-  assert.ok((await fetch(gateway + "/health", { headers: auth })).ok, "window close leaves services running");
+  const launch = await team(home, desktopApi(data));
+  await launch("deny", (_, id) => inspectAndDecide(id, false));
+  const tree = await launch("resume", async (_, id) => {
+    await closeWindow();
+    assert.equal(manage("up").reused.length, 4);
+    await openWindow();
+    await inspectAndDecide(id, true);
+  });
+  await closeWindow();
+  manage("stop");
+  assert.equal(install("upgrade", second).version, "0.1.1");
+  assert.notEqual(realpathSync(app), active);
+  assert.throws(() => command(join(active, "desktop/runtime.mjs"), "up"), /no longer active/);
+  assert.throws(() => install("upgrade", first), /must increase/);
+  manage("up");
+  const saved = await desktopApi(data)("/workbench/executions?page=1");
+  assert.deepEqual(saved.items.map(item => item.coordinationPhase).sort(), ["ACCEPTED", "FAILED"]);
+  manage("stop");
+  assert.equal(install("rollback").version, "0.1.0");
+  assert.equal(realpathSync(app), active);
+  assert.equal(install("uninstall").dataPreserved, true);
+  assert.ok(!existsSync(app) && !existsSync(join(home, ".local/share/applications/io.tenvyr.workbench.desktop")));
+  assert.equal(readFileSync(join(tree, "desktop-check.txt"), "utf8"), "desktop fixture changed\n");
+  assert.ok(existsSync(join(data, "postgres/PG_VERSION")));
+  console.log("Signed install, denied update, decisions, diff, reopen, upgrade, rollback and data-preserving uninstall passed.");
+} catch (error) {
+  console.error("Desktop smoke failed:", error.message);
+  throw error;
 } finally {
   if (session) await webdriver("/session/" + session).catch(() => {});
-  for (const child of children.reverse()) child.kill();
+  for (const child of children) child.kill();
+  try {
+    if (existsSync(app)) manage("stop");
+    rmSync(home, { recursive: true, force: true });
+  } catch (error) {
+    console.error("Desktop test cleanup failed. Check", home, error.message);
+    process.exitCode = 1;
+  }
 }

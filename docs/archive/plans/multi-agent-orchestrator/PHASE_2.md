@@ -10,7 +10,7 @@ audience:
   - product
 last_verified: 2026-12-23
 sources:
-  - docs/plans/active/multi-agent-orchestrator/PLAN.md
+  - docs/archive/plans/multi-agent-orchestrator/PLAN.md
   - docs/archive/plans/interactive-cli/PLAN.md
   - scripts/dev.mjs
   - frontend/src/lib/tenvyr-api/client.ts
@@ -22,7 +22,7 @@ sources:
 
 # Phase 2 · CLI, chat and automatic teams
 
-[Roadmap](../../../plans/active/multi-agent-orchestrator/PLAN.md) · [CLI user story](../interactive-cli/PLAN.md) · [DeepSeek handoff](DEEPSEEK_PHASE_2.md)
+[Roadmap](PLAN.md) · [CLI user story](../interactive-cli/PLAN.md) · [DeepSeek handoff](DEEPSEEK_PHASE_2.md)
 
 **Target outcome** — From a trusted Git subdirectory on Ubuntu or WSL2, run
 `tenvyr`, review the proposed team once, enter a goal, watch workers and

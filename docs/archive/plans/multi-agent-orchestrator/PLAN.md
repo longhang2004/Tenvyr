@@ -1,6 +1,10 @@
 ---
 title: Tenvyr multi-agent orchestrator
-status: planned
+status: historical
+completion: completed
+superseded_by:
+  - docs/operations/desktop-shell.md
+  - docs/reference/implementation-status.md
 audience:
   - developer
   - product
@@ -14,8 +18,8 @@ sources:
 
 # Tenvyr multi-agent orchestrator
 
-**Phases 1–3 are complete for local use.** See the
-[Phase 3 verification report](../../../archive/plans/multi-agent-orchestrator/PHASE_3_REPORT.md)
+**Phases 1–5 are complete for local use on Linux x86-64.** See the
+[Phase 3 verification report](PHASE_3_REPORT.md)
 for the approved tool profiles and Docker build limitation. Live subscription
 validation remains an optional separate check. Phase 4A has a
 [reproducible baseline](../../../architecture/executors/invocation-efficiency.md#phase-4a-workload).
@@ -25,7 +29,7 @@ Phase 4D adds [usage reporting and a paired replay](../../../architecture/execut
 Phase 5A has [Linux runtime measurements and a storage decision](../../../operations/desktop-packaging.md).
 Phase 5B adds a [Linux Tauri shell](../../../operations/desktop-shell.md).
 Phase 5C adds [managed Linux services](../../../operations/desktop-shell.md#managed-services).
-Phase 5D remains planned.
+Phase 5D adds [signed Linux packages and offline upgrades](../../../operations/desktop-shell.md#signed-linux-distribution).
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -145,8 +149,8 @@ quarantining outstanding sessions until reconciled.
 
 ## Phase 2 · CLI, chat and automatic teams · 10–15 days
 
-The [archived plan](../../../archive/plans/multi-agent-orchestrator/PHASE_2.md)
-and [verification report](../../../archive/plans/multi-agent-orchestrator/PHASE_2_REPORT.md)
+The [archived plan](PHASE_2.md)
+and [verification report](PHASE_2_REPORT.md)
 cover all four slices. Two concurrent CLI launches shared a single Docker
 cold start on WSL2. The Workbench walkthrough covered both launch forms,
 wait decisions, cancellation, lost receipts and worktree transfer.
@@ -178,7 +182,7 @@ submission. Keep the existing web start form available as fallback.
 
 ## Phase 3 · Tenvyr harness and tools · 15–25 days
 
-The [archived plan](../../../archive/plans/multi-agent-orchestrator/PHASE_3.md)
+The [archived plan](PHASE_3.md)
 covers 3A–3D. The [local harness](../../../architecture/workers/tenvyr-harness.md)
 supports one-file replacements, a fixed whitespace check, summary-only
 delegation and a pinned MCP lookup. Each requires explicit operator approval.
@@ -255,10 +259,11 @@ Use the [Tauri Next.js guide](https://v2.tauri.app/start/frontend/nextjs/),
    checks service ownership, version and namespace before reattachment.
    Tests cover concurrent starts, live work, gateway recovery and restart.
    WSL and Windows support remain unverified.
-4. **Distribution, 4–7 days.** Test install, upgrade, rollback and uninstall
-   on each advertised platform. Preserve worktrees and user data. Verify
-   signing and update provenance before distribution. Keep server mode
-   accessible for users with existing self-hosted deployments.
+4. **Distribution, Linux x86-64.** The [installed smoke test](../../../operations/desktop-shell.md#verification)
+   checks the signed package, native window, offline connections, decisions,
+   worktree changes, upgrade, rollback and uninstall. The two versions share
+   a migration set and use a disposable signer. Public release and production
+   signing remain separate. Server and CLI entry points stay available.
 
 **Exit gate.** From a clean install, connect, run, deny, resume, inspect a
 diff and upgrade without a second terminal. Record measured startup and

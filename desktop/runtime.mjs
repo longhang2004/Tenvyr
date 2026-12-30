@@ -204,9 +204,14 @@ async function terminate(record, name) {
   save(state, record);
 }
 
+function windows(record) {
+  return (record.windows ?? []).filter(info => info.start && info.start === processStart(info.pid) &&
+    info.boot === read("/proc/sys/kernel/random/boot_id").trim());
+}
+
 export function requireStopped() {
   const record = load();
-  check(!services.some(name => owned(record, name)), "Stop the owned desktop services first");
+  check(!windows(record).length && !services.some(name => owned(record, name)), "Stop the owned desktop services first");
 }
 
 async function up(record) {
@@ -243,6 +248,7 @@ async function up(record) {
 }
 
 async function stop(record) {
+  check(!windows(record).length, "Close the desktop windows before stopping services");
   check(!owned(record, "executor-host") || owned(record, "control-plane"),
     "Recover the control plane before stopping the executor");
   if (owned(record, "control-plane")) {
@@ -266,7 +272,11 @@ export async function manage(action) {
       [name, owned(record, name) ? record.processes[name].pid : null]));
     if (action === "stop") { await stop(record); return { stopped: true }; }
     check(["up", "start"].includes(action), "Expected start, up, status or stop");
-    const shell = join(root, "desktop/target/debug/tenvyr-desktop");
+    if (root.startsWith(join(data, "releases") + "/")) {
+      check(realpathSync(join(data, "current/app")) === root, "This desktop release is no longer active");
+    }
+    const packaged = join(root, "desktop/target/release/tenvyr-desktop");
+    const shell = existsSync(packaged) ? packaged : join(root, "desktop/target/debug/tenvyr-desktop");
     if (action === "start") check(existsSync(shell), "Run pnpm desktop:build first");
     const result = await up(record);
     if (action === "start") {
@@ -274,6 +284,9 @@ export async function manage(action) {
         cwd: root, args: [], env: { ...process.env, TENVYR_DESKTOP_TOKEN: record.pairing } });
       await once(child, "spawn");
       child.unref();
+      record.windows = [...windows(record), { pid: child.pid, start: processStart(child.pid),
+        boot: read("/proc/sys/kernel/random/boot_id").trim() }];
+      save(state, record);
     }
     return result;
   });

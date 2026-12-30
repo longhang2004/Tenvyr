@@ -2456,6 +2456,7 @@
         "backend/gateway/src/main/java/io/tenvyr/gateway/Gateway.java",
         "backend/gateway/src/main/java/io/tenvyr/gateway/GatewayRoutes.java",
         "desktop/runtime.mjs",
+        "scripts/desktop-release.mjs",
         "packages/cli/src/stack.mjs"
       ],
       "tests": [
@@ -2475,8 +2476,8 @@
       "limitations": [
         "Linux x86-64 build on a trusted single-user machine. Manual attachment requires an operator-managed paired gateway. Other listeners retain their existing access policies.",
         "External navigation and popups are disabled. Use the web Workbench for external sign-in. Notifications cover newly observed waits on the first page while unfocused.",
-        "OS notifications and folder selection require manual verification. Distribution, upgrades and other platforms remain planned.",
-        "Managed services require local PostgreSQL 16, an installed JVM and Git. Reopen the app to recover a missing process. WSL and Windows are unsupported."
+        "OS notifications and folder selection require manual verification. Signed offline installs require a trusted verifier, an independent public key and an unchanged migration set. CI uses a disposable key and two versions of one build.",
+        "Managed services require Node 22+, local PostgreSQL 16, Java 17+ and Git. Reopen the app to recover a missing process. WSL, Windows and macOS are unsupported."
       ]
     }
   ],
