@@ -24,7 +24,8 @@ Phase 4C adds [selective context and project memory](../../../architecture/worke
 Phase 4D adds [usage reporting and a paired replay](../../../architecture/executors/invocation-efficiency.md#phase-4d-paired-replay).
 Phase 5A has [Linux runtime measurements and a storage decision](../../../operations/desktop-packaging.md).
 Phase 5B adds a [Linux Tauri shell](../../../operations/desktop-shell.md).
-Phases 5C and 5D remain planned.
+Phase 5C adds [managed Linux services](../../../operations/desktop-shell.md#managed-services).
+Phase 5D remains planned.
 Use the [implementation ledger](../../../reference/implementation-status.json)
 and current [native integration matrix](../../../architecture/executors/native-integrations.md)
 for shipped capabilities. Estimates assume one developer, 12–19 working weeks
@@ -250,10 +251,10 @@ Use the [Tauri Next.js guide](https://v2.tauri.app/start/frontend/nextjs/),
    shares static React views and the typed client. Three scoped IPC commands
    provide paired gateway requests, native folder selection and notifications.
    The window attaches to independently running services.
-3. **Local lifecycle, 4–7 days.** Package or attach to owned services with
-   version checks, logs and recovery. Keep repo paths, Git and executor in the
-   same filesystem namespace. Closing a window must leave active work
-   recoverable. Validate WSL boundaries before claiming Windows support.
+3. **Local lifecycle, Linux x86-64.** The [launcher](../../../operations/desktop-shell.md#managed-services)
+   checks service ownership, version and namespace before reattachment.
+   Tests cover concurrent starts, live work, gateway recovery and restart.
+   WSL and Windows support remain unverified.
 4. **Distribution, 4–7 days.** Test install, upgrade, rollback and uninstall
    on each advertised platform. Preserve worktrees and user data. Verify
    signing and update provenance before distribution. Keep server mode

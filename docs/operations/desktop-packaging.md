@@ -158,8 +158,7 @@ retaining one storage implementation.
 1. **5B** The [Linux desktop shell](desktop-shell.md) reuses Workbench
    with static routes, native folder selection and authenticated IPC to
    a paired loopback gateway. The original web entry point remains available.
-2. **5C** Define ownership, version checks, logging, recovery and shutdown
-   for the local services. Preserve ongoing work when a window closes and
-   verify filesystem boundaries, including WSL.
+2. **5C** The [managed launcher](desktop-shell.md#managed-services)
+   owns four Linux processes. Closing the shell leaves services running.
 3. **5D** Measure an installed build on each supported OS. Check signing,
    upgrade, rollback and uninstall while preserving user data and worktrees.

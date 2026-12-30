@@ -357,7 +357,7 @@ jobs:
       - name: Install Linux webview and driver
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-remove libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb
+          sudo apt-get install -y --no-remove libwebkit2gtk-4.1-dev webkit2gtk-driver xvfb postgresql-16
       - name: Build static Workbench and test native permissions
         run: |
           pnpm --filter frontend install --frozen-lockfile
@@ -367,6 +367,7 @@ jobs:
       - name: Exercise Tauri with the Java gateway and a fresh control plane
         run: |
           pnpm backend:build
+          pnpm desktop:test
           xvfb-run -a dbus-run-session -- node scripts/desktop-smoke.mjs
 
   rust-executor-host:

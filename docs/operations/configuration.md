@@ -124,7 +124,12 @@ group is killed at the earlier of the invocation deadline and `wallTimeMs`
 
 ### Paired desktop gateway
 
-Set `TENVYR_DESKTOP_TOKEN` only on the dedicated Java gateway and the
+Managed startup generates secrets in the private desktop data directory.
+`TENVYR_DESKTOP_PG_BIN` selects the PostgreSQL 16 server binary directory,
+defaulting to `/usr/lib/postgresql/16/bin`. The managed cluster listens on
+`127.0.0.1:17315` independently of the standard development database.
+
+For manual attachment set `TENVYR_DESKTOP_TOKEN` only on the dedicated Java gateway and the
 [desktop shell](desktop-shell.md). It must be 32 random bytes encoded as
 64 lowercase hexadecimal characters. The paired gateway uses fixed
 `127.0.0.1:7315` and control plane `127.0.0.1:3001`, ignores the host,

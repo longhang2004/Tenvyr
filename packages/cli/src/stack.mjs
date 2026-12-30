@@ -156,7 +156,7 @@ export function stateDir(root) {
 }
 
 // /proc field 22 distinguishes the original detached child from a recycled PID.
-function processStart(pid) {
+export function processStart(pid) {
   if (!Number.isSafeInteger(pid) || pid < 1) return null;
   try {
     const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
@@ -178,7 +178,7 @@ export function ownedPids(root) {
   }
 }
 
-function spawnLogged(root, { command, args, env, name, cwd }, input = null) {
+export function spawnLogged(root, { command, args, env, name, cwd }, input = null) {
   const dir = join(stateDir(root), "logs");
   for (const path of [stateDir(root), dir]) {
     mkdirSync(path, { recursive: true, mode: 0o700 });

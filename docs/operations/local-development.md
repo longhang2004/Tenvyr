@@ -38,7 +38,8 @@ python3 -m venv .venv
 ## Run the desktop Workbench
 
 Follow the [Linux desktop shell guide](desktop-shell.md) to build a Tauri
-window and pair it with a dedicated loopback gateway. Run `pnpm desktop:assets`
+window. `pnpm desktop:start` manages a private PostgreSQL 16 cluster,
+executor, control plane and paired gateway on Linux x86-64. Run `pnpm desktop:assets`
 to build only the static React assets.
 
 ## Measure the local backend
