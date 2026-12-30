@@ -288,8 +288,20 @@ stays uncertain. Removing `mcp_lookup` leaves the other agents available.
 ## Model interface and limits
 
 The client posts to `http://127.0.0.1:<port>/v1/chat/completions` with
-`model`, `messages`, `stream: false`, `max_tokens: 1024` and any enabled
-function definitions. It bypasses proxies and refuses redirects. Return HTTP
+`model`, `stream: false`, optional `tools`, `messages` and `max_tokens` in that
+order. Enabled tool names are sorted and deduplicated. A summary-only
+child receives no tools. The exact safety instructions are the first
+system message. Goals, file names, task input and diffs stay in the user
+message. Each assistant tool call and untrusted tool reply follows in its
+own role. Request IDs, timestamps and grants stay out of the static prefix.
+
+A lease can lower the per-turn output limit from 1024. Keeping that field
+last preserves the prefix as the limit changes. Every call still goes
+through tool validation and any required approval. See the
+[Phase 4B replay](../executors/invocation-efficiency.md#phase-4b-prompt-prefix)
+for the HTTP measurement and its limits.
+
+The client bypasses proxies and refuses redirects. Return HTTP
 200 with UTF-8 `application/json`. If a reply includes `model`, it must match
 the configured ID. Use one
 assistant choice with either `finish_reason: "stop"` and nonblank text or

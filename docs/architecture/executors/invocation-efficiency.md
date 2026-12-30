@@ -14,6 +14,10 @@ sources:
   - backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java
   - scripts/backend-checks.sh
   - docs/reference/efficiency-baseline-v1.json
+  - docs/reference/efficiency-prefix-replay-v1.json
+  - backend/worker/src/test/java/io/tenvyr/worker/HarnessCheck.java
+  - backend/worker/src/main/java/io/tenvyr/worker/LocalChatModel.java
+  - backend/platform/src/main/java/io/tenvyr/platform/WorkspaceToolSchema.java
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexSession.java
   - services/orchestrator/src/domain/context-bundle.ts
   - services/orchestrator/src/executors/context-projection-cache.ts
@@ -90,6 +94,44 @@ contents, IDs of individual invocations, workspace paths and credentials.
 denominators. `pnpm backend:integration` also runs the leased workload.
 For live comparisons, collect new paired cold and warm runs with the same
 provider, model and connection revision.
+
+## Phase 4B prompt prefix
+
+The [replay](../../reference/efficiency-prefix-replay-v1.json) used the
+[4A workload](#phase-4a-workload) with the same Git fixture, provider,
+model, connection revision and acceptance rules. Run the same commands
+above to repeat it. The peer compares the UTF-8 bytes from the start of
+each HTTP body through the closing brace of the system message. All seven
+requests contained the same 2,885 bytes in both runs. The report records
+only the length in `staticPrefixBytes`.
+
+The [harness](../workers/tenvyr-harness.md#model-interface-and-limits)
+places the sorted tool definitions before the messages. The worker checks
+vary IDs, deadlines, tasks, tool order, results and output limits. They also
+check the exact safety text, role boundaries and rejection of disabled tools.
+Changing the safety text or tool permissions changes the prefix.
+
+Worker attempt durations in milliseconds include dispatch and approval.
+The delta compares the first 4B run with a fresh 4A run on the same host
+at commit `4ec2f82`. The original published 4A sample is included for context.
+
+| Scenario | Published 4A | Fresh 4A | 4B | Delta | 4B repeat |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| REPEAT | 2,525 | 1,536 | 1,547 | +11 | 1,553 |
+| EDIT | 1,629 | 1,508 | 1,455 | −53 | 1,368 |
+| HANDOFF | 853 | 787 | 827 | +40 | 733 |
+| Worker sum | 5,007 | 3,831 | 3,829 | −2 | 3,654 |
+
+Each run accepted 3/3 tasks, applied 9/9 attempts, excluded none and sent
+23,664 bytes. Duration coverage was 9/9. The scripted reports were identical
+across runs with 1,200 inclusive input tokens, 76 output tokens and 256
+cache reads, each covering 3/3 model attempts. Two attempts reported 64
+cache writes each. The handoff left writes unknown. The observed token
+deltas were zero for every reported field.
+
+The small sample and timing variation preclude a speedup claim. A provider
+can reformat chat requests before tokenization. Matching HTTP bytes alone
+cannot establish a cache hit or a reduction in billed usage.
 
 ## ContextBundle identity (Deliverable A)
 

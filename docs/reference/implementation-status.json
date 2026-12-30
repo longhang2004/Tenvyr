@@ -2349,6 +2349,7 @@
         "backend/control-plane/src/test/java/io/tenvyr/control/NativeRuntimeIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessIntegrationCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/HarnessWorkspaceIntegrationCheck.java",
+        "backend/control-plane/src/test/java/io/tenvyr/control/EfficiencyBaselineCheck.java",
         "backend/review-api/src/test/java/io/tenvyr/review/ReviewSchemaIT.java",
         "backend/executor-host/native/workspace_linux_test.go",
         ".github/workflows/release-ci.yml",
@@ -2359,12 +2360,13 @@
       ],
       "docs": [
         "docs/architecture/workers/tenvyr-harness.md",
+        "docs/architecture/executors/invocation-efficiency.md",
         "docs/development/java-backend.md",
         "docs/architecture/workbench.md",
         "docs/operations/tenvyr-cli.md"
       ],
       "limitations": [
-        "Opt-in loopback model with a non-streaming Chat Completions subset. The integration checks use a scripted model.",
+        "Opt-in loopback model with a non-streaming Chat Completions subset. The scripted replay verifies stable HTTP bytes through the system message. Provider tokenization and cache reuse remain unverified.",
         "Operator-enabled Linux team tools support lease-bound reads, search and diff. Replacement requires a clean tracked non-executable target in a private Git worktree. The only check profile counts trailing whitespace. No arbitrary command or project script execution.",
         "The single local operator can decide an exact pending digest from the Next.js run or CLI. Bounded previews and results can include source. An uncertain claim is never replayed as a new effect.",
         "Leased turns require authenticated, durable reservations. Unreported token usage consumes the reservation. Optional currency amounts are operator estimates. Standalone steps use process-local inference deduplication.",
