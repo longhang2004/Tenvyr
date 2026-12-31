@@ -137,6 +137,9 @@ public final class RuntimeCheck {
         check(server.at("/cli/args").equals(Json.array("app-server", "--listen", "stdio://"))
                 && !server.path("cli").has("modelArgvPrefix") && "codex".equals(Json.text(server, "runtimeKind")),
                 "App Server uses fixed stdio arguments");
+        for (String key : List.of("HTTPS_PROXY","NO_PROXY","SSL_CERT_FILE"))
+            check(key.equals(server.at("/cli/envAllowlist/" + key).textValue())
+                    && !legacy.at("/cli/envAllowlist").has(key), "network references confined to App Server");
         check("0.163.0".equals(Json.text(server, "version")) && server.at("/cli/probe/expectsVersion").asBoolean()
                 && server.at("/cli/probe/args").equals(Json.array("--version"))
                 && server.at("/cli/authProbe/args").equals(Json.array("login", "status")), "App Server checks version and login");

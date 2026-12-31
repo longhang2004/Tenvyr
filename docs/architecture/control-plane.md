@@ -68,12 +68,15 @@ single comparison between bounded context references and literal/reference
 operands; they are normalized to a declarative AST. Conditions never execute
 JavaScript.
 
-`EngineService.startExecution` loads a validated pipeline and transactionally
-creates the execution, immutable plan revision 1, and every logical-step row in
-the same transaction. All later dependency, retry, skip, and completion
-decisions read that revision rather than mutable `PipelineEntity.steps`. It
-then reconciles the run through the engine-level path described below. For
-each executed step it:
+The Java control plane returns HTTP 201 from `POST /executions` after
+`EngineService.startExecution` commits the execution, immutable plan revision 1
+and every logical step in one transaction. The response contains the initial
+`PENDING` snapshot. Poll `GET /executions/{id}` for the current state.
+
+The recovery loop picks up committed plans on startup and every second.
+It can dispatch work even if the server restarts immediately after the commit.
+Dependency, retry, skip and completion decisions use the committed revision.
+For each executed step the engine
 
 1. resolves templates from pipeline input and completed step state at the
    scheduling boundary, before the attempt claim;

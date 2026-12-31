@@ -663,7 +663,7 @@ export default function RuntimesPage() {
                                   fontWeight: 600,
                                 }}
                               >
-                                Ready
+                                {kind === "codex" ? "Signed in locally" : "Ready"}
                               </span>
                             ) : (
                               <span

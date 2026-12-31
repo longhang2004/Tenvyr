@@ -15,6 +15,7 @@ public final class NativeOutput {
             case "failed"->failure("PROCESS_FAILED",outcome.stderr().isEmpty()?"Process exited with code "+outcome.exitCode():tail(outcome.stderr(),1024),false);
             case "spawn_failed"->failure("SPAWN_FAILED",outcome.message(),false);
             case "rpc_failed"->failure("CODEX_APP_SERVER",outcome.message(),false);
+            case "auth_required"->failure("CODEX_AUTH_REQUIRED",outcome.message(),false);
             case "quota_paused"->failure("CODEX_QUOTA_PAUSED",outcome.message(),false);
             case "killed"->failure(switch(outcome.trigger()){
                 case "shutdown" -> "SHUTDOWN";

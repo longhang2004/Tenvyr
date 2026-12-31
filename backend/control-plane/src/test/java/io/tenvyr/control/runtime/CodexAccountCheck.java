@@ -19,7 +19,9 @@ public final class CodexAccountCheck {
                     method = request['method']
                     if method == 'initialized': continue
                     if method == 'initialize': result = {}
-                    elif method == 'account/read': result = dict(account=dict(type='chatgpt'))
+                    elif method == 'account/read':
+                        assert request['params']['refreshToken'] is ('FINISH' not in os.environ)
+                        result = dict(account=dict(type='chatgpt'))
                     elif method == 'account/rateLimits/read': result = dict(rateLimits={})
                     elif method == 'account/login/start':
                         assert request['params']['type'] == 'chatgptDeviceCode'

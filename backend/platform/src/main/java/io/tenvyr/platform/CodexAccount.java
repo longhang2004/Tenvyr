@@ -10,6 +10,7 @@ import java.util.*;
 
 /** The connection owns a Codex home. Only identity and bounded provider evidence enter PostgreSQL. */
 public final class CodexAccount {
+    public static final List<String> NETWORK_ENV = List.of("HTTPS_PROXY","NO_PROXY","SSL_CERT_FILE");
     private final Db db;
     private final String id;
     private final ObjectNode binding;
@@ -54,6 +55,8 @@ public final class CodexAccount {
             if (!dir.equals(dir.toRealPath()) || !Files.isDirectory(dir)) throw new IOException();
             Map<String,String> result = new HashMap<>();
             for (String name : List.of("PATH","TMPDIR","SYSTEMROOT"))
+                if (env.containsKey(name)) result.put(name,env.get(name));
+            for (String name : NETWORK_ENV)
                 if (env.containsKey(name)) result.put(name,env.get(name));
             result.put("HOME", dir.toString());
             result.put("CODEX_HOME", dir.toString());

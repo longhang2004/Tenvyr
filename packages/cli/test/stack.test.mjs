@@ -295,6 +295,20 @@ globalThis.fetch = async (input, options) => {
 }
 
 describe("linked installation in a separate checkout with spaces", () => {
+  test("only Codex services receive proxy settings without credentials", async (t) => {
+    const { root } = fixture(t);
+    const network = { HTTPS_PROXY: "http://proxy.invalid:8080", NO_PROXY: "localhost", SSL_CERT_FILE: "/etc/ca.pem" };
+    const { services, manifest } = await loadManifest(root, network);
+    for (const [key, value] of Object.entries(network)) {
+      assert.equal(services.get("host").env[key], value);
+      assert.equal(services.get("orchestrator").env[key], value);
+      assert.equal(services.get("gateway").env[key], undefined);
+      assert.equal(manifest.prepare.env[key], undefined);
+    }
+    const unsafe = await loadManifest(root, { HTTPS_PROXY: "https://user:secret@proxy.invalid" });
+    assert.equal(unsafe.services.get("host").env.HTTPS_PROXY, undefined);
+  });
+
   test("invalid port and mismatched callback secrets are refused before Docker", async (t) => {
     const { root, run } = fixture(t);
     await assert.rejects(loadManifest(root, { GATEWAY_PORT: "43121" }), { code: "INSTALL_ROOT_INVALID" });

@@ -44,6 +44,21 @@ login succeeds. These probes establish local readiness only. The live
 **Test Target** command is unavailable for this transport. Dispatching a
 real task can consume subscription quota or incur charges.
 
+If your network requires a proxy, set `HTTPS_PROXY` to an HTTP or HTTPS
+origin without credentials before starting Desktop or the Tenvyr CLI.
+The launchers also accept `NO_PROXY` with that proxy and an absolute
+`SSL_CERT_FILE` path. The Java host resolves these variables for new App
+Server profiles and managed accounts. Existing default-home connections
+keep their immutable profiles. If one needs these settings, create a new
+App Server connection with a fresh `connectionId` and idempotency key.
+
+A failed turn with an authorization denial or HTTP 401 returns
+`EXECUTOR_HOST_CODEX_AUTH_REQUIRED` without relaying provider error text.
+For a CLI connection, run `codex login` in the executor's environment.
+For a managed account, open **Runtimes** and use **Refresh quota** to
+request a token refresh from Codex. Sign in again if required.
+The executor never resubmits a denied turn automatically.
+
 Choose a read-only task in a trusted workspace. The Java executor starts
 `codex app-server --listen stdio://` once per invocation. It checks the
 returned cwd, model, persistence mode, read-only sandbox, disabled sandbox

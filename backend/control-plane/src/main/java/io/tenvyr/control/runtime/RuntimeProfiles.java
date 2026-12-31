@@ -2,6 +2,7 @@ package io.tenvyr.control.runtime;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.tenvyr.platform.CodexAccount;
 import io.tenvyr.platform.Json;
 import java.util.*;
 
@@ -39,9 +40,11 @@ public final class RuntimeProfiles {
         ObjectNode t = template(kind);
         boolean appServer = useAppServer(input);
         String version = appServer ? APP_SERVER_VERSION : Json.text(input, "version", Json.text(t, "pinnedVersion"));
+        ObjectNode env = RuntimeOnboardingService.safeEnvironment();
+        if (appServer) CodexAccount.NETWORK_ENV.forEach(key -> env.put(key,key));
         ObjectNode cli = Json.object("command", input.get("executable"),
                 "args", appServer ? appServerArgs() : t.get("runArgs"),
-                "envAllowlist", RuntimeOnboardingService.safeEnvironment());
+                "envAllowlist", env);
         JsonNode capabilities = input.has("declaredCapabilities") ? input.get("declaredCapabilities") : t.get("declaredCapabilities");
         if (appServer) {
             cli.set("probe", Json.object("args", Json.array("--version"), "expectsVersion", true));

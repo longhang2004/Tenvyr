@@ -33,6 +33,19 @@ export function resolveInstallRoot(explicit = process.env.TENVYR_HOME) {
   return realpathSync(root);
 }
 
+// Never forward proxy credentials, URL parameters or the caller's provider environment.
+export function codexNetworkEnv(env) {
+  const network = {};
+  const proxy = URL.parse(env.HTTPS_PROXY);
+  if (proxy && ["http:", "https:"].includes(proxy.protocol) && !proxy.username && !proxy.password
+      && proxy.pathname === "/" && !proxy.search && !proxy.hash) {
+    network.HTTPS_PROXY = proxy.origin;
+    if (env.NO_PROXY) network.NO_PROXY = env.NO_PROXY;
+  }
+  if (env.SSL_CERT_FILE && isAbsolute(env.SSL_CERT_FILE)) network.SSL_CERT_FILE = env.SSL_CERT_FILE;
+  return network;
+}
+
 /** Keep ambient database, provider, Git, shell and Compose overrides out of the backend. */
 export async function loadManifest(root, caller = process.env, target = null) {
   const inTarget = (path) => target && (path === target || path.startsWith(`${target}/`));
@@ -61,6 +74,11 @@ export async function loadManifest(root, caller = process.env, target = null) {
     manifest.prepare.env = { PATH, HOME, USER, LANG, JAVA_HOME, GOPATH, TENVYR_MAVEN_OFFLINE };
   }
   const services = new Map(manifest.services.map((s) => [s.name, s]));
+  const network = codexNetworkEnv(caller);
+  for (const name of ["host", "orchestrator"]) {
+    const service = services.get(name);
+    if (service) service.env = { ...network, ...service.env };
+  }
   const ports = new Set();
   for (const name of SERVICES) {
     const service = services.get(name);

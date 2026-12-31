@@ -80,8 +80,10 @@ public final class ControlIntegrationCheck {
                     for(String table:Entities.tables())check(fixture.db.one("SELECT to_regclass(?) AS name",table).hasNonNull("name"),"entity table exists: "+table);
                     var pipeline=request("/pipelines",Json.object("name","live-http","steps",Json.array(Json.object("id","echo","agent","echo-agent","input",Json.object("hello","world","__proto__",Json.object("safe",true))))));
                     var execution=request("/executions",Json.object("pipelineId",pipeline.get("id")));
+                    check("PENDING".equals(execution.path("status").asText()) && execution.hasNonNull("activePlanRevisionId"),"start acknowledges the committed plan before dispatch");
                     String id=execution.path("id").asText();JsonNode terminal=completed(id);
                     check(terminal.path("status").asText().equals("COMPLETED"),"signed Worker callback completes execution");
+                    check(calls.get()==1,"background dispatch runs the accepted step once");
                     check(terminal.path("steps").path(0).path("output").path("__proto__").path("safe").asBoolean(),"special JSON key survives HTTP and PostgreSQL");
                     check(fixture.db.one("SELECT count(*) n FROM agent_events WHERE \"executionId\"=?",id).path("n").asInt()>0,"real Worker events persisted");
                     var capsule=request("/workbench/executions/"+id+"/capsule",null);check(!capsule.isNull(),"workbench capsule reconstruction");
