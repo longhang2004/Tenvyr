@@ -3,7 +3,7 @@ title: Local Development
 status: current
 audience:
   - developer
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 sources:
   - package.json
   - docker-compose.yml
@@ -50,6 +50,12 @@ isolated Linux runs with a disposable PostgreSQL cluster and a native CLI
 fixture. It runs independently of `pnpm dev` and Docker Compose.
 
 ## Start the stack
+
+The default Compose and showcase host ports and the development launcher’s
+Workbench listener bind to IPv4 loopback. Keep these services private.
+Existing containers retain their old port mappings until recreated.
+Check `docker compose ps` after upgrading. Avoid host networking or
+publishing these listeners through an unauthenticated proxy.
 
 ### Offline showcase
 

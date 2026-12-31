@@ -13,6 +13,7 @@ const home = mkdtempSync(join(tmpdir(), "tenvyr-install-"));
 const data = join(home, ".local/share/tenvyr-desktop");
 const app = join(data, "current/app");
 const install = (...args) => command("scripts/desktop-release.mjs", ...args);
+const installed = (...args) => command(join(app, "scripts/desktop-release.mjs"), ...args);
 const manage = action => command(join(app, "desktop/runtime.mjs"), action);
 // A synchronous stop and restart can leave pooled sockets for the old gateway.
 const testHeaders = () => ({ ...headers(record), Connection: "close" });
@@ -119,19 +120,28 @@ try {
   const { privateKey, publicKey } = generateKeyPairSync("ed25519");
   writeFileSync(key, privateKey.export({ format: "pem", type: "pkcs8" }), { mode: 0o600 });
   writeFileSync(pub, publicKey.export({ format: "pem", type: "spki" }));
-  const first = join(home, "first"), second = join(home, "second");
+  const first = join(home, "0.1.0"), second = join(home, "0.1.10");
   install("pack", first, "0.1.0", key);
-  install("pack", second, "0.1.1", key);
+  install("pack", second, "0.1.10", key);
   const foreign = join(home, "foreign.pub");
   writeFileSync(foreign, generateKeyPairSync("ed25519").publicKey.export({ format: "pem", type: "spki" }));
   assert.throws(() => install("install", first, key), /public key/);
   assert.throws(() => install("install", first, foreign), /signature/);
   assert.equal(install("install", first, pub).version, "0.1.0");
   const active = realpathSync(app);
+  assert.equal(install("verify").version, "0.1.0");
+  const mislabelled = join(home, "0.2.0");
+  symlinkSync(second, mislabelled);
+  assert.throws(() => installed("update", home), /Unexpected release layout/);
+  rmSync(mislabelled);
+  const originalPayload = readFileSync(join(active, "desktop/runtime.mjs"));
+  writeFileSync(join(active, "desktop/runtime.mjs"), "modified");
+  assert.throws(() => install("verify"), /payload mismatch/);
+  writeFileSync(join(active, "desktop/runtime.mjs"), originalPayload);
   for (const file of ["release.json", "app/desktop/runtime.mjs"]) {
     const path = join(second, file), original = readFileSync(path);
     writeFileSync(path, "modified");
-    assert.throws(() => install("upgrade", second), /signature|payload mismatch/);
+    assert.throws(() => installed("update", home), /signature|payload mismatch/);
     assert.equal(realpathSync(app), active);
     writeFileSync(path, original);
   }
@@ -183,7 +193,9 @@ try {
   });
   await closeWindow();
   manage("stop");
-  assert.equal(install("upgrade", second).version, "0.1.1");
+  assert.equal(installed("update", home).version, "0.1.10");
+  assert.equal(installed("update", home).updated, false);
+  assert.equal(installed("verify").version, "0.1.10");
   assert.notEqual(realpathSync(app), active);
   assert.throws(() => command(join(active, "desktop/runtime.mjs"), "up"), /no longer active/);
   assert.throws(() => install("upgrade", first), /must increase/);

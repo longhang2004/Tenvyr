@@ -377,7 +377,7 @@ export type AcceptanceEvidenceV1 = {
 };
 
 export type StartTeamRunRequest = {
-  codexSession?: { consent: true; retentionHours: number };
+  codexSession?: { consent: true; retentionHours: number; workerWrite?: true };
   idempotencyKey: string;
   name?: string;
   goal: string;
@@ -643,6 +643,7 @@ export type WorkbenchExecutionProjectionV1 = {
   quotaPaused?: string[];
   codexSessions?: {
     role: string;
+    workerWrite?: boolean;
     state: string;
     expiresAt: string;
     reviewRequired: boolean;

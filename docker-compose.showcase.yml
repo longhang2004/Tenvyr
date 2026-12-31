@@ -16,7 +16,7 @@ services:
       context: .
       dockerfile: examples/python-http-worker/Dockerfile
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
       TENVYR_WORKER_TOKEN: ${SHOWCASE_WORKER_TOKEN:-tenvyr-local-worker}
       TENVYR_CALLBACK_KEY_ID: showcase-v1

@@ -462,7 +462,7 @@ function RunDetail({ executionId }: { executionId: string }) {
           <h2 className="card-title">Codex sessions</h2>
           {projection.codexSessions.map((session, index) => (
             <p key={index}>
-              {session.role} · {session.state} · Reference expires{" "}
+              {session.role} · {session.workerWrite ? "Worktree write" : "Read-only"} · {session.state} · Reference expires{" "}
               <time dateTime={session.expiresAt}>{new Date(session.expiresAt).toLocaleString()}</time>
             </p>
           ))}

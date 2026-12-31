@@ -165,6 +165,7 @@ function spec(record, name, marker) {
     args: ["-D", cluster, "-h", "127.0.0.1", "-p", String(ports.postgres), "-k", ""], env };
   const auth = {
     ...codexNetworkEnv(process.env),
+    TENVYR_CODEX_WRITE_REPO: process.env.TENVYR_CODEX_WRITE_REPO,
     POSTGRES_HOST: "127.0.0.1", POSTGRES_PORT: String(ports.postgres), POSTGRES_DB: "postgres",
     POSTGRES_USER: "tenvyr", POSTGRES_PASSWORD: record.database, EXECUTOR_HOST_BEARER_TOKEN: record.bearer,
     HTTP_AGENT_CALLBACK_SECRET: record.callback,

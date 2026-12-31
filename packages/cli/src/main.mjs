@@ -61,6 +61,7 @@ options:
   --verifier <id>          explicit verifier connection ID
   --workers <id,id>        explicit worker connection IDs
   --budget <id>            budget account ID
+  --codex-worker-write     allow one named App Server worker to edit an isolated worktree
   --codex-session-hours N  consent to retain App Server sessions for 1–24 hours on this run
   --max-iterations <n>     tighten the template iteration bound
   --workers-per-iteration  tighten the per-iteration worker bound
@@ -135,6 +136,9 @@ export function parseArgs(argv) {
           .map((entry) => entry.trim())
           .filter(Boolean);
         break;
+      case "--codex-worker-write":
+        options.workerWrite = true;
+        break;
       case "--codex-session-hours":
         options.retentionHours = parsePositiveInt(flag, value());
         if (options.retentionHours > 24) throw new LocalError("USAGE", "Codex retention must be 1–24 hours");
@@ -166,6 +170,13 @@ export function parseArgs(argv) {
           positional.push(token);
         }
     }
+  }
+  if (options.workerWrite) {
+    if (options.shared || !options.retentionHours || options.workers.length !== 1 ||
+        (options.bounds.maxWorkersPerIteration ?? 1) !== 1) {
+      throw new LocalError("USAGE", "Worker writes require --codex-session-hours, one --workers ID and an isolated worktree");
+    }
+    options.bounds.maxWorkersPerIteration = 1;
   }
   if (positional[0] === "resume") {
     if (options.retentionHours) throw new LocalError("USAGE", "Session consent applies only to a new run");
@@ -357,7 +368,7 @@ async function run(parsed, options, { io, env, cwd, fetchImpl }) {
     startNewRun: async goal => {
       const current = resolveRepo(cwd);
       if (current.root !== repo.root) throw new LocalError("STATE", "Repository identity changed");
-      const next = await startGoal({ ...context, repo: current, options: { ...options, retentionHours: undefined } }, goal);
+      const next = await startGoal({ ...context, repo: current, options: { ...options, retentionHours: undefined, workerWrite: false } }, goal);
       return typeof next === "number" ? null : next;
     },
     submitFollowUp: (source, request) => submit(context, loadState(root), request, source),
@@ -460,6 +471,13 @@ async function startGoal(context, goal) {
   if (options.retentionHours && !selected.some(card => card.codexTransport === "app-server")) {
     throw new LocalError("USAGE", "Select a Codex App Server connection to retain sessions");
   }
+  if (options.workerWrite) {
+    if (team.workers.length !== 1 || team.workers[0].codexTransport !== "app-server" ||
+        team.workers[0].connectionId !== options.workers[0]) {
+      throw new LocalError("USAGE", "Choose one Codex App Server worker for write access");
+    }
+    io.say("writes      " + options.workers[0] + " can edit and run commands in the isolated worktree");
+  }
   io.say(options.retentionHours ? "sessions    consent for " + options.retentionHours + " hours on this run" : "sessions    persistence off");
   if (selected.some(quotaExhausted) && !options.dryRun) {
     const answer = await io.ask("Quota exhausted. Wait on the selected account without switching? [y/N] ");
@@ -498,7 +516,9 @@ async function startGoal(context, goal) {
     goal: normalized.goal, team, repo, workspaceId: workspace.workspaceId,
     isolation, bounds, budgetAccountId: options.budget, cards,
   });
-  if (options.retentionHours) request.codexSession = { consent: true, retentionHours: options.retentionHours };
+  if (options.retentionHours) request.codexSession = {
+    consent: true, retentionHours: options.retentionHours, ...(options.workerWrite ? { workerWrite: true } : {}),
+  };
   if (options.dryRun) {
     io.say(JSON.stringify({ ...request, goal: "[omitted]" }, null, 2));
     io.say("dry run — nothing was submitted.");

@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-29
+last_verified: 2026-12-31
 sources:
   - packages/cli/bin/tenvyr.mjs
   - packages/cli/src/main.mjs
@@ -97,10 +97,35 @@ submission. Automatic selection excludes exhausted profiles. Choosing one
 explicitly requires a separate confirmation to wait, including with
 `--yes`. A submitted run never rotates to another subscription.
 
-Codex App Server stays read-only. Persistent sessions are off by default.
+Codex App Server starts read-only. Persistent sessions are off by default.
 `--codex-session-hours 2` explicitly consents to retention for two hours on
 the initial run only. Valid values are 1–24 whole hours. Neither a follow-up
 nor `/new` inherits this consent.
+
+## Worker write access
+
+1. Choose a clean Git checkout with its own `.git` directory. Set
+   `TENVYR_CODEX_WRITE_REPO` to that exact canonical root on the Java
+   control plane and executor host **before startup**. The terminal
+   launcher passes it on cold startup. Restart both services when changing
+   or removing the setting. An attached terminal cannot update it.
+2. From that checkout use the ID of one connected Codex App Server worker.
+   Specify a short session and the test to run in the goal. For example
+
+   ```sh
+   export TENVYR_CODEX_WRITE_REPO="$(realpath "$(git rev-parse --show-toplevel)")"
+   tenvyr --workers conn:codex-personal --codex-session-hours 1 --codex-worker-write
+   ```
+
+   In the full **New run** form choose Git worktree isolation, clear
+   worker agent names, select one App Server worker, limit workers per
+   iteration to one, then check both retention and worker write consent.
+   Use ChatGPT login for persistent sessions. Only enable trusted tools.
+3. Inspect `/diff`, review the files including untracked files in the
+   execution worktree, and verify tests there before applying changes.
+   Coordinator approval only continues a run. It never merges the worktree.
+   Neither follow-ups nor `/new` carry forward the permission. To disable
+   access cancel active work, unset the variable and restart both services.
 
 ## Supervise and reconnect
 

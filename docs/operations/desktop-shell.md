@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-30
+last_verified: 2026-12-31
 sources:
   - desktop/src/main.rs
   - desktop/runtime.mjs
@@ -145,7 +145,7 @@ same token. Check control-plane health separately if the API rejects work.
 
 ## Signed Linux distribution
 
-Use a trusted checkout for all release commands. Install as the desktop user
+Use a trusted checkout for the first installation and independent verification. Install as the desktop user
 on x86-64 Linux. The tested target is Ubuntu 24.04 with a graphical session,
 GTK 3, WebKitGTK 4.1, Node 22+, Java 17+, Git and PostgreSQL 16 with
 `uuid-ossp`. Keep Java, Git and the PostgreSQL binaries available to the
@@ -170,7 +170,8 @@ Node launcher, JVM classes and dependencies and the Go process launcher.
    an incoming package before verification.
 
    ```sh
-   node scripts/desktop-release.mjs install /path/to/first /trusted/signer.pub
+   pnpm desktop:install /path/to/first /trusted/signer.pub
+   pnpm desktop:verify
    ```
 
    The first installation pins the key and migration digest in `trust.json`.
@@ -191,16 +192,31 @@ Node launcher, JVM classes and dependencies and the Go process launcher.
    node "$launcher" stop
    ```
 
-4. Back up the stopped data directory and repositories. From the trusted
-   checkout, install a newer package signed by the pinned key. Activation
-   switches the `current` symlink atomically. Only releases with the same
-   migration set are eligible. To undo an upgrade, stop services and select
-   the highest earlier verified version still installed.
+4. Close the window, stop services and back up the private data directory
+   and repositories. Stage complete signed packages under their exact
+   numeric version names, for example `/srv/tenvyr/releases/0.1.10`. Keep
+   staging separate from the installation. From a trusted checkout use
+   `pnpm desktop:update /srv/tenvyr/releases` or run the previously
+   verified installed updater without a build toolchain.
 
    ```sh
-   node scripts/desktop-release.mjs upgrade /path/to/second
-   node scripts/desktop-release.mjs rollback
+   updater="$HOME/.local/share/tenvyr-desktop/current/app/scripts/desktop-release.mjs"
+   node "$updater" update /srv/tenvyr/releases
+   node "$updater" verify
+   node "$launcher" start
+   node "$launcher" status
    ```
+
+   Update checks the active payload and selects the highest newer version
+   in the absolute staging directory. It refuses an invalid newest release
+   or a different migration set, verifies the staged copy and atomically
+   switches `current`. An up-to-date install reports `updated: false`.
+   No network download or background job is involved. For one exact package
+   use `node scripts/desktop-release.mjs upgrade /path/to/second`. Check the
+   Workbench and a saved run after startup. If validation fails, close and
+   stop the app, run `pnpm desktop:rollback` or `node "$updater" rollback`
+   and restart. This selects the highest earlier verified installed version.
+   Use the trusted checkout if installed files may have been altered.
 
 5. To remove the stopped application and menu entry, run
    `node scripts/desktop-release.mjs uninstall`. Verified application

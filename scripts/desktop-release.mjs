@@ -1,4 +1,4 @@
-// Run this verifier from a trusted checkout, never from the incoming directory.
+// Use a trusted checkout or a previously verified install, never the incoming directory.
 import { execFileSync } from "node:child_process";
 import { createHash, createPrivateKey, createPublicKey, randomUUID, sign, verify } from "node:crypto";
 import {
@@ -47,7 +47,7 @@ function pack() {
   mkdirSync(destination, { mode: 0o700 });
   const app = join(destination, "app");
   check((lstatSync(join(root, binary)).mode & 0o111) !== 0, "Build a native release first");
-  const files = [binary, "desktop/icons/icon.png", "desktop/runtime.mjs", "packages/cli/src/repo.mjs",
+  const files = [binary, "scripts/desktop-release.mjs", "desktop/icons/icon.png", "desktop/runtime.mjs", "packages/cli/src/repo.mjs",
     "packages/cli/src/stack.mjs", "backend/executor-host/native/tenvyr-process-launcher"];
   for (const module of ["control-plane", "executor-host", "gateway"]) {
     for (const folder of ["classes", "dependency"]) files.push("backend/" + module + "/target/" + folder);
@@ -111,7 +111,7 @@ function activate(version) {
 }
 
 async function deploy() {
-  requireStopped();
+  if (command !== "verify") requireStopped();
   mkdirSync(releases, { recursive: true });
   check(realpathSync(releases) === releases, "Unexpected releases directory");
   const previous = active();
@@ -141,7 +141,19 @@ async function deploy() {
     return old;
   }
   check(command === "install" ? !previous : previous, "Expected install for a new desktop or upgrade for an existing one");
-  const incoming = inspect(resolve(input), key, pinned?.schema);
+  let source = input;
+  let latest;
+  if (command === "update" || command === "verify") {
+    const manifest = inspect(join(releases, previous), key, pinned.schema);
+    check(manifest.version === previous, "Installed version mismatch");
+    if (command === "verify") return manifest;
+    check(input && resolve(input) === input && realpathSync(input) === input, "Use an absolute canonical update directory");
+    latest = readdirSync(input).filter(validVersion).sort(compare).at(-1);
+    if (!latest || compare(latest, previous) <= 0) return { version: previous, updated: false };
+    source = join(input, latest);
+  }
+  const incoming = inspect(resolve(source), key, pinned?.schema);
+  if (latest) check(incoming.version === latest, "Directory differs from signed version");
   const version = incoming.version;
   check(!previous || compare(version, previous) > 0, "Upgrade version must increase");
   const target = join(releases, version);
@@ -152,7 +164,7 @@ async function deploy() {
     const stage = mkdtempSync(join(releases, ".stage-"));
     try {
       const candidate = join(stage, "candidate");
-      cpSync(resolve(input), candidate, { recursive: true, force: false, errorOnExist: true });
+      cpSync(resolve(source), candidate, { recursive: true, force: false, errorOnExist: true });
       const copied = inspect(candidate, key, incoming.schema);
       check(copied.version === version && copied.payload === incoming.payload && copied.revision === incoming.revision,
         "Release changed while staging");
@@ -163,12 +175,12 @@ async function deploy() {
   mkdirSync(dirname(entry), { recursive: true });
   if (!existsSync(entry)) writeFileSync(entry, launcher(), { flag: "wx", mode: 0o600 });
   activate(version);
-  return incoming;
+  return latest ? { ...incoming, updated: true } : incoming;
 }
 
 try {
-  check(["pack", "install", "upgrade", "rollback", "uninstall"].includes(command),
-    "Expected pack, install, upgrade, rollback or uninstall");
+  check(["pack", "install", "upgrade", "verify", "update", "rollback", "uninstall"].includes(command),
+    "Expected pack, install, upgrade, verify, update, rollback or uninstall");
   const result = command === "pack" ? pack() : await withLock(deploy);
   console.log(JSON.stringify(result));
 } catch (error) {

@@ -18,6 +18,15 @@ import {
 
 const ANSI = /\u001b\[[0-9;]*m/;
 
+test("development and showcase published ports stay on loopback", () => {
+  for (const name of ["docker-compose.yml", "docker-compose.showcase.yml"]) {
+    const yaml = readFileSync(new URL("../" + name, import.meta.url), "utf8");
+    const ports = [...yaml.matchAll(/^    ports:\n((?:      - .+\n)+)/gm)].flatMap(match => match[1].trimEnd().split("\n"));
+    assert.ok(ports.length > 0, name);
+    for (const binding of ports) assert.ok(binding.startsWith('      - "127.0.0.1:'), binding);
+  }
+});
+
 describe("dev launcher formatter", () => {
   test("formatServiceLine: compact time service level message; NO_COLOR => no ANSI", () => {
     const line = formatServiceLine({
@@ -623,7 +632,7 @@ describe("dev launcher dynamic bridge composition (buildManifest)", () => {
       assert.equal(service.env.GATEWAY_URL, "http://127.0.0.1:4100");
     }
     assert.match(manifest.prepare.args[0], /scripts\/backend-build\.sh$/);
-    assert.deepEqual(manifest.services.find((service) => service.name === "workbench").args, ["exec", "next", "dev", "-p", "4000"]);
+    assert.deepEqual(manifest.services.find((service) => service.name === "workbench").args, ["exec", "next", "dev", "-H", "127.0.0.1", "-p", "4000"]);
     assert.equal(buildManifest({ PORT: "54000" }).services.find((service) => service.name === "workbench").args.at(-1), "54000");
     assert.equal(buildManifest({ TENVYR_BACKEND: "java", TENVYR_EXECUTOR_HOST: "rust" }).services.find((s) => s.name === "host").command, "cargo");
     assert.throws(() => buildManifest({ TENVYR_BACKEND: "unknown" }), /TENVYR_BACKEND/);

@@ -5,6 +5,14 @@ import { parseArgs, tightenBounds } from "../src/main.mjs";
 import { TEMPLATE_BOUNDS } from "../src/team.mjs";
 
 describe("argument parsing", () => {
+  test("Codex writes need one explicit isolated worker and session consent", () => {
+    const write = ["--codex-worker-write", "--codex-session-hours", "1"];
+    assert.throws(() => parseArgs(["--codex-worker-write", "--workers", "conn:codex"]));
+    assert.throws(() => parseArgs(write));
+    assert.throws(() => parseArgs([...write, "--workers", "a,b"]));
+    assert.throws(() => parseArgs([...write, "--workers", "a", "--shared"]));
+    assert.throws(() => parseArgs([...write, "--workers", "a", "--workers-per-iteration", "2"]));
+  });
   test("defaults to one run with the software-engineering template", () => {
     const parsed = parseArgs([]);
     assert.equal(parsed.command, "run");

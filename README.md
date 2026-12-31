@@ -1,4 +1,43 @@
-# Tenvyr: Asynchronous Code Review Service
+# Tenvyr
+
+Run coding agents in a Git workspace, inspect their changes and decide whether
+work should continue. The Workbench targets a **single trusted operator**.
+Keep the stack on a private machine and restrict access to all service ports.
+The [external production gate](docs/plans/active/tenvyr-productization-roadmap/EXTERNAL_PRODUCTION_EXPOSURE_GATE.md)
+remains open.
+
+## Quick start
+
+For the web Workbench, use Linux with Git, Node.js 22.18+ or 24, pnpm 9,
+Java 17+, Maven, Go 1.23+, Python 3.11+ and Docker Compose 2.24.4+.
+From this checkout run
+
+```sh
+corepack enable
+pnpm install --frozen-lockfile
+pnpm setup:check
+pnpm dev
+```
+
+The development launcher builds Java and Go and starts the web UI. No
+desktop build is required. Open [Dashboard](http://localhost:4000/dashboard),
+connect a runtime in [Runtimes](http://localhost:4000/runtimes), register a
+trusted repository in [Workspaces](http://localhost:4000/workspaces) and
+create a [team run](http://localhost:4000/runs/new). Start with a read-only
+goal. Stop the stack with Ctrl+C. For a demo without provider credentials,
+follow the [offline showcase](docs/operations/local-development.md#offline-showcase)
+instead of starting the development stack.
+
+| Use case | Guide |
+| --- | --- |
+| Check Codex login and version after the backend build | [Run `pnpm codex:check`](docs/architecture/executors/native-integrations.md#operator-diagnostics) |
+| Let one Codex worker edit a separate Git worktree | [CLI consent and review](docs/operations/tenvyr-cli.md#worker-write-access) |
+| Install a signed Linux package or build the desktop app | [Desktop setup and rollback](docs/operations/desktop-shell.md#signed-linux-distribution) |
+| Operate a private server with the core API and database | [Self-hosted profile](docs/operations/self-hosted.md) and [recovery runbooks](docs/operations/self-hosted-runbooks.md) |
+
+## Standalone asynchronous code review service
+
+This separate showcase uses its own startup commands and database.
 
 Java and Spring Boot 3 (Java 17) backend portfolio demonstrating a fixed asynchronous review workflow with a private **Java HTTP Worker** and **PostgreSQL 16**.
 
@@ -91,7 +130,7 @@ Measured 100-request / concurrency 4 admission results (`MOCK` mode, wall-clock 
 - **Automated Verification:** Source and runtime revision SHA `e7c57dfef2237dc948d71791f5fce111f3600167`. Combined review gate PASSED in 10m23s: 89 Surefire tests (44 API + 45 Worker including 13 HTTP loopbacks) and 120 real PostgreSQL ITs across 15 suites with 0 failures, 0 errors, 0 skipped (including 16 Access Matrix, 2 Concurrency, and 4 Process Crash & Recovery). Launcher contract suite passed 21/21 in 10.885s. Retained polyglot backend checks (`sh scripts/backend-checks.sh --integration`) executed and PASSED (21 programs across Node, Python, Java, C++ in 1189s) plus 17 Docker recovery tests (0 fail/skip). Actual 3-actor smoke test and documented metrics example passed against loopback `127.0.0.1:18080`. Stable 3 UUIDs, private credential byte hashes, and volume integrity vs T07 preserved across down retention. Supplemental development check safely refused existing user default stack (not passed and not modified); hosted CI configured but not run / no push or deploy.
 - **Open Boundaries & Ceilings:** Default `MOCK` mode does not analyze source code / no paid calls; no exactly-once compute claim (worker queue is process-local; lease-based retry can duplicate compute); backlog gauge evaluates candidate submissions via an honest $N+1$ per-request scan ceiling; global release, package publishing, and external production exposure gates remain open.
 
-## Architecture Documentation & Retained Legacy
+## Architecture and operations
 
 The review service reuses Tenvyr's underlying 27 PostgreSQL database migrations, engine composition, and polyglot SDK architecture without breaking compatibility:
 
@@ -100,6 +139,4 @@ The review service reuses Tenvyr's underlying 27 PostgreSQL database migrations,
 - [Portfolio Case Study](docs/showcase/case-study.md) — Engineering problem, architectural tradeoffs, and recovery proofs.
 - [Showcase Demo Guide](docs/showcase/demo-guide.md) — Step-by-step 5-minute walkthrough script with roles and sample calls.
 - [Implementation Status Ledger](docs/reference/implementation-status.md) — Machine-readable capability ledger ([JSON](docs/reference/implementation-status.json)).
-- [Documentation Index](docs/README.md) — Full index covering legacy multi-agent runtimes, Kafka adapters, and SDKs.
-
-*Legacy Multi-Agent Showcase:* The original polyglot multi-agent platform (TypeScript/Python workers, Kafka runtime, Operator Workbench, and `pnpm showcase:*` commands) is preserved intact. See the [documentation index](docs/README.md) for legacy guides.
+- [Documentation Index](docs/README.md) — Full index covering multi-agent runtimes, Kafka adapters, and SDKs.

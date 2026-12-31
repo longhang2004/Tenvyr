@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Version-pinned, fixed argv from the retained executable runtime contracts. */
 public final class RuntimeProfiles {
-    static final String APP_SERVER_VERSION = "0.163.0";
+    static final String APP_SERVER_VERSION = CodexAccount.APP_SERVER_VERSION;
     private RuntimeProfiles() {}
     public static final List<String> KINDS=List.of("codex","claude","opencode");
     public static ObjectNode template(String kind) {

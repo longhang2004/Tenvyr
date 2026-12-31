@@ -2281,6 +2281,7 @@
         "frontend/src/app/runtimes/CodexAccounts.tsx",
         "backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexAppServer.java",
         "backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexSession.java",
+        "backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexDoctor.java",
         "backend/control-plane/src/main/java/io/tenvyr/control/engine/RuntimeRecoveryService.java",
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchProjectionService.java",
         "services/orchestrator/src/database/migrations/1722270027000-CodexSessions.ts",
@@ -2311,7 +2312,7 @@
         "Java host for Codex 0.163.0, read-only and ephemeral by default. Opt-in persistent threads are scoped to one team run, workspace lease, role, revision, model and local login",
         "New App Server profiles and managed accounts support host HTTPS proxy settings. A denied turn requires operator action. Managed refresh asks Codex to refresh its token.",
         "Named Codex profiles support device login, quota checks and independent role conversations for a trusted local operator. Profiles share OS permissions. The hashed username and ChatGPT email cannot distinguish subscriptions sharing an email",
-        "Quota pauses apply to managed Codex connections only. Refresh after reset. No silent account rotation, live model probe or interactive approvals. Expiry clears Tenvyr references only",
+        "Quota pauses apply to managed Codex connections only. Refresh after reset. The CLI doctor can probe the default account only with --live. No silent account rotation or interactive approvals. Expiry clears Tenvyr references only",
         "Interrupt is best effort with process termination fallback. Uncertain submissions require review. Signed callbacks report verified usage deltas on success only. Paid subscription behavior is unverified"
       ],
       "java_go": {
@@ -2416,7 +2417,7 @@
       "limitations": [
         "Linux and WSL2 support a locally linked CLI. A separate trusted installation provides the Java and Go launcher. Runtime authentication stays in Workbench.",
         "Two linked CLI processes shared one cold start on Docker Desktop under WSL2. Local Compose uses PostgreSQL and, when configured, Kafka via 127.0.0.1:29092 and ZooKeeper. Ports 9092 and 29092 must be free for a fresh Kafka stack.",
-        "The CLI and Workbench show authorized change metadata only. Tool evidence may be unavailable. Codex App Server stays read-only.",
+        "The CLI and Workbench show authorized change metadata only. Tool evidence may be unavailable. One App Server worker may write in a Git worktree with repository allowlisting on both services and explicit per-run consent. Merge remains manual.",
         "Warm CLI verification used a temporary PostgreSQL cluster, Java gateway and control plane, Go launcher and an offline native writer. No paid provider was contacted."
       ]
     },
@@ -2481,7 +2482,7 @@
       "limitations": [
         "Linux x86-64 build on a trusted single-user machine. Manual attachment requires an operator-managed paired gateway. Other listeners retain their existing access policies.",
         "External navigation and popups are disabled. Use the web Workbench for external sign-in. Notifications cover newly observed waits on the first page while unfocused.",
-        "OS notifications and folder selection require manual verification. Signed offline installs require a trusted verifier, an independent public key and an unchanged migration set. CI uses a disposable key and two versions of one build.",
+        "OS notifications and folder selection require manual verification. Signed offline installs require a trusted verifier, an independent public key and an unchanged migration set. Updates select a local signed version on demand. CI uses a disposable key and two versions of one build.",
         "Managed services require Node 22+, local PostgreSQL 16, Java 17+ and Git. Reopen the app to recover a missing process. WSL, Windows and macOS are unsupported."
       ]
     }

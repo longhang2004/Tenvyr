@@ -93,7 +93,9 @@ public final class WorkbenchProjectionService {
                     || !Set.of("SUBMITTING","RUNNING","READY","INTERRUPTED","FAILED","REVIEW_REQUIRED").contains(state)) continue;
             boolean review = state.equals("REVIEW_REQUIRED") || (state.equals("SUBMITTING") || state.equals("RUNNING"))
                     && (terminal || !live.contains(entry.path("invocationId").asText()));
-            result.add(Json.object("role",role,"state",state,"expiresAt",expiry.toString(),"reviewRequired",review));
+            ObjectNode view = Json.object("role",role,"state",state,"expiresAt",expiry.toString(),"reviewRequired",review);
+            if ("worker".equals(role) && entry.path("workerWrite").asBoolean()) view.put("workerWrite",true);
+            result.add(view);
         }
         return result;
     }

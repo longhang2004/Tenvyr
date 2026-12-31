@@ -195,6 +195,21 @@ describe("one goal, one execution", () => {
     }
   });
 
+  test("explicit Codex worker write access applies only to the first isolated run", async () => {
+    const repo = makeRepo();
+    try {
+      const stub = stubFetch(routes(repo));
+      const io = scriptedIo(["/new", "add a regression test", "/exit"]);
+      const args = ["--yes", "--codex-session-hours", "1", "--workers", "conn:codex", "--codex-worker-write"];
+      assert.equal(await runCli(args, repo, io, stub.fetchImpl), EXIT.OK, io.text());
+      const posts = stub.calls.filter(call => call.path.endsWith("/start-team-run"));
+      assert.equal(posts[0].body.config.maxWorkersPerIteration, 1);
+      assert.equal(posts[0].body.executionIsolation, "git-worktree");
+      assert.deepEqual(posts[0].body.codexSession, { consent: true, retentionHours: 1, workerWrite: true });
+      assert.equal(posts[1].body.codexSession, undefined);
+    } finally { cleanup(repo); }
+  });
+
   test("a completed submission gets a new key on /new and does not carry session consent", async () => {
     const repo = makeRepo();
     try {

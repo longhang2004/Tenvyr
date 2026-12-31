@@ -199,6 +199,10 @@ function NewTeamRunContent({ initialWorkspaceId, continueFrom }: { initialWorksp
     ),
   );
 
+  const canWrite = canResumeCodex && executionIsolation === "git-worktree" &&
+    !workerAgents.trim() && workerIds.size === 1 && maxWorkersPerIteration === 1 &&
+    connections.some(card => !card.revoked && card.codexTransport === "app-server" && workerIds.has(card.connectionId));
+
   const bounds = templates.find((template) => template.templateId === "software-engineering")?.defaultBounds;
   const proposal = automaticTeam(connections, bounds);
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -296,10 +300,17 @@ function NewTeamRunContent({ initialWorkspaceId, continueFrom }: { initialWorksp
 
     if (canResumeCodex) {
       const form = new FormData(e.currentTarget);
+      const workerWrite = canWrite && form.has("codexWorkerWrite");
+      if (workerWrite && !form.has("codexConsent")) {
+        setErrorMsg("Enable Codex session retention to bind worker write access to this run.");
+        setSubmitting(false);
+        return;
+      }
       if (form.has("codexConsent")) {
         payload.codexSession = {
           consent: true,
           retentionHours: Number(form.get("codexRetentionHours")),
+          ...(workerWrite ? { workerWrite: true } : {}),
         };
       }
     }
@@ -1315,14 +1326,24 @@ function NewTeamRunContent({ initialWorkspaceId, continueFrom }: { initialWorksp
               key={JSON.stringify([
                 selectedWorkspaceId, customWorkspacePath, executionIsolation,
                 plannerSelection, plannerTarget, verifierSelection, verifierTarget,
-                workerTargets, workerAgents,
+                workerTargets, workerAgents, maxWorkersPerIteration,
               ])}
             >
               <legend>Codex App Server</legend>
               <label>
                 <input type="checkbox" name="codexConsent" autoComplete="off" />{" "}
-                Allow Codex to save and resume read-only conversations for this run
+                Allow Codex to save and resume conversations for this run
               </label>
+              <label>
+                <input type="checkbox" name="codexWorkerWrite" autoComplete="off"
+                  disabled={!canWrite} aria-describedby="codex-write-help" />{" "}
+                Allow the selected Codex worker to edit files and run commands in the isolated worktree
+              </label>
+              <p id="codex-write-help">
+                Requires consent above, Git worktree isolation, one App Server worker, no agent names
+                and one worker per iteration. Set TENVYR_CODEX_WRITE_REPO to this repository root
+                on both services. Review changes before merging. Codex planners and verifiers stay read-only.
+              </p>
               <p id="codex-retention-help">
                 Each role can resume its own conversation only within this workspace
                 lease, with the same ChatGPT email and model. Expiry removes the
