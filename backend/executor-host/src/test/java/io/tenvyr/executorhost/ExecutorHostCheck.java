@@ -71,7 +71,7 @@ public final class ExecutorHostCheck {
         for (JsonNode info : List.of(Json.value("unauthorized"), Json.object("httpConnectionFailed",Json.object("httpStatusCode",401)))) {
             var denied = Json.object("method","turn/completed","params",Json.object("threadId","th","turn",
                     Json.object("id","tu","status","failed","error",Json.object("codexErrorInfo",info,"message","private-detail"))));
-            var failure = NativeOutput.adapt(codexExchange(handshake + denied, sent), profile("echo",2000,4096,4096,"codex"));
+            var failure = NativeOutput.adapt(codexExchange(handshake + denied + "\n", sent), profile("echo",2000,4096,4096,"codex"));
             check("EXECUTOR_HOST_CODEX_AUTH_REQUIRED".equals(failure.code()) && !failure.retryable()
                     && failure.message().contains("login") && !failure.toString().contains("private-detail"),
                     "Codex auth denial gives safe sign-in guidance without retrying the turn");

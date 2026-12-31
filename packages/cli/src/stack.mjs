@@ -74,11 +74,7 @@ export async function loadManifest(root, caller = process.env, target = null) {
     manifest.prepare.env = { PATH, HOME, USER, LANG, JAVA_HOME, GOPATH, TENVYR_MAVEN_OFFLINE };
   }
   const services = new Map(manifest.services.map((s) => [s.name, s]));
-  const network = codexNetworkEnv(caller);
-  for (const name of ["host", "orchestrator"]) {
-    const service = services.get(name);
-    if (service) service.env = { ...network, ...service.env };
-  }
+  manifest.codexNetwork = codexNetworkEnv(caller);
   const ports = new Set();
   for (const name of SERVICES) {
     const service = services.get(name);
@@ -388,7 +384,9 @@ export async function ensureStack({ root, manifest, services, consent = false, i
     for (const name of SERVICES) {
       remaining(deadline);
       const service = services.get(name);
-      const child = spawnLogged(root, service);
+      // Infrastructure fills in the shared database settings before we scope the proxy to Codex services.
+      const env = name === "gateway" ? service.env : { ...manifest.codexNetwork, ...service.env };
+      const child = spawnLogged(root, { ...service, env });
       try {
         await once(child, "spawn");
       } catch {
