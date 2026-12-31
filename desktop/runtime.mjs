@@ -10,7 +10,7 @@ import { homedir, release } from "node:os";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { acquireStackLock, probeService, processStart, spawnLogged } from "../packages/cli/src/stack.mjs";
+import { acquireStackLock, codexNetworkEnv, probeService, processStart, spawnLogged } from "../packages/cli/src/stack.mjs";
 
 export const root = dirname(dirname(fileURLToPath(import.meta.url)));
 const home = realpathSync(homedir());
@@ -164,6 +164,7 @@ function spec(record, name, marker) {
   if (name === "postgres") return { command: join(pg, "postgres"),
     args: ["-D", cluster, "-h", "127.0.0.1", "-p", String(ports.postgres), "-k", ""], env };
   const auth = {
+    ...codexNetworkEnv(process.env),
     POSTGRES_HOST: "127.0.0.1", POSTGRES_PORT: String(ports.postgres), POSTGRES_DB: "postgres",
     POSTGRES_USER: "tenvyr", POSTGRES_PASSWORD: record.database, EXECUTOR_HOST_BEARER_TOKEN: record.bearer,
     HTTP_AGENT_CALLBACK_SECRET: record.callback,

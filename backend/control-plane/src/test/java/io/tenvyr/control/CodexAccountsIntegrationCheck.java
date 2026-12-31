@@ -46,6 +46,11 @@ public final class CodexAccountsIntegrationCheck {
                     // The second planner discovers exhaustion at dispatch, after a successful last check.
                     Files.createFile(root.resolve("limited"));
                     run(fixture,root,Files.createDirectory(root.resolve("mixed")),true);
+                    Files.createFile(root.resolve("unauthorized"));
+                    start(Files.createDirectory(root.resolve("denied")),false,"accounts-denied");
+                    awaitState("personal","LOGIN_REQUIRED");
+                    check(Files.readAllLines(root.resolve("turns")).size()==1,"denied turn sent once");
+                    refresh("READY");
                     Files.createFile(root.resolve("changed"));
                     refresh("ACCOUNT_CHANGED");
                     JsonNode cards = api("/workbench/connections",null).path("cards");
@@ -76,15 +81,19 @@ public final class CodexAccountsIntegrationCheck {
         awaitState("personal",expected);
     }
 
-    private static void run(IntegrationDatabase fixture,Path root,Path workspace,boolean mixed) throws Exception {
+    private static JsonNode start(Path workspace,boolean mixed,String key) throws Exception {
         var personal = Json.object("kind","connection","name","conn:codex-personal");
         var work = Json.object("kind","connection","name","conn:codex-work");
         var config = Json.object("schemaVersion",1,"roleIsolation",true,"planner",mixed?work:personal,
                 "verifier",personal,"allowedWorkers",Json.array(personal),"allowedExecutors",Json.array("local-host"),
                 "maxIterations",1,"maxWorkersPerIteration",1,"maxTotalWorkers",1,"loopDeadlineMs",60000);
-        var receipt = api("/workbench/commands/start-team-run",Json.object("idempotencyKey","accounts-"+mixed,
+        return api("/workbench/commands/start-team-run",Json.object("idempotencyKey",key,
                 "goal","coordinate a fixture task","workspace",Json.object("path",workspace.toString()),"config",config,
                 "codexSession",Json.object("consent",true,"retentionHours",1))).path("result");
+    }
+
+    private static void run(IntegrationDatabase fixture,Path root,Path workspace,boolean mixed) throws Exception {
+        JsonNode receipt = start(workspace,mixed,"accounts-"+mixed);
         String execution = receipt.path("executionId").asText();
         check(!execution.isBlank(),"run admitted");
         Path turns = root.resolve("turns");
@@ -182,6 +191,10 @@ public final class CodexAccountsIntegrationCheck {
             if method == 'account/login/start':
                 emit(method='account/login/completed',params=dict(loginId='internal',success=True))
             if method == 'turn/start':
+                if (root/'unauthorized').exists():
+                    emit(method='turn/completed',params=dict(threadId=thread,turn=dict(id=turn,status='failed',
+                        error=dict(codexErrorInfo='unauthorized',message='private-detail'))))
+                    continue
                 emit(method='item/completed',params=dict(threadId=thread,turnId=turn,item=dict(type='agentMessage',text=json.dumps(answer))))
                 emit(method='turn/completed',params=dict(threadId=thread,turn=dict(id=turn,status='completed')))
         """;

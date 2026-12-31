@@ -9,6 +9,7 @@ import { promisify } from "node:util";
 import { LocalError } from "../src/repo.mjs";
 import {
   acquireStackLock,
+  codexNetworkEnv,
   ensureStack,
   loadManifest,
   ownedPids,
@@ -239,7 +240,7 @@ case " $* " in
 esac
 `, { mode: 0o755 });
   writeFileSync(join(root, "scripts/backend-build.sh"), `set -e
-test -z "$HTTP_AGENT_BEARER_TOKEN$HTTP_AGENT_CALLBACK_SECRET$EXECUTOR_HOST_CALLBACK_KEYS"
+test -z "$HTTP_AGENT_BEARER_TOKEN$HTTP_AGENT_CALLBACK_SECRET$EXECUTOR_HOST_CALLBACK_KEYS$HTTPS_PROXY$NO_PROXY$SSL_CERT_FILE"
 echo build >>actions
 if [ -f failbuild ]; then echo "fixture-secret"; exit 1; fi
 `);
@@ -249,6 +250,13 @@ test "$HTTP_AGENT_CALLBACK_SECRET" = fixture-secret
 test "$POSTGRES_PORT" = 55432
 test "$POSTGRES_DB" = fixture
 test -z "$DATABASE_URL$OPENAI_API_KEY$NODE_OPTIONS"
+if [ "$1" = gateway ]; then
+  test -z "$HTTPS_PROXY$NO_PROXY$SSL_CERT_FILE"
+else
+  test "$HTTPS_PROXY" = "http://proxy.invalid:8080"
+  test "$NO_PROXY" = "localhost"
+  test "$SSL_CERT_FILE" = "/etc/ca.pem"
+fi
 echo "$1" >>actions
 sleep 0.25
 echo ready >"$1.ready"
@@ -276,6 +284,7 @@ globalThis.fetch = async (input, options) => {
     const args = [...(consent ? ["--yes"] : []), "resume", "ab998eda-f745-4c36-9437-2aaa24a5f6a6"];
     const result = promisify(execFile)(cli, args, {
       cwd, timeout: 10_000, env: {
+        HTTPS_PROXY: "http://proxy.invalid:8080", NO_PROXY: "localhost", SSL_CERT_FILE: "/etc/ca.pem",
         PATH: bin, HOME: root, NODE_OPTIONS: "--import=" + pathToFileURL(mock).href,
         OPENAI_API_KEY: "ambient-provider-placeholder", DATABASE_URL: "ambient-db-placeholder",
       },
@@ -295,6 +304,12 @@ globalThis.fetch = async (input, options) => {
 }
 
 describe("linked installation in a separate checkout with spaces", () => {
+  test("proxy credentials and URL parameters stay out of the managed stack", () => {
+    for (const HTTPS_PROXY of ["https://user:secret@proxy.invalid", "https://proxy.invalid/?token=secret", "invalid"]) {
+      assert.deepEqual(codexNetworkEnv({ HTTPS_PROXY, NO_PROXY: "localhost", SSL_CERT_FILE: "relative.pem" }), {});
+    }
+  });
+
   test("invalid port and mismatched callback secrets are refused before Docker", async (t) => {
     const { root, run } = fixture(t);
     await assert.rejects(loadManifest(root, { GATEWAY_PORT: "43121" }), { code: "INSTALL_ROOT_INVALID" });

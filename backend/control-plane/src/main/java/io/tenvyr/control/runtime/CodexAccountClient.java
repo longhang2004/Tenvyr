@@ -44,7 +44,7 @@ final class CodexAccountClient implements AutoCloseable {
     ObjectNode read(String executable, Map<String,String> env) {
         try (Session session = open("read:"+UUID.randomUUID(), executable, env)) {
             session.initialize();
-            return session.snapshot();
+            return session.snapshot(true);
         } catch (Exception ignored) { throw unavailable(); }
     }
 
@@ -153,8 +153,8 @@ final class CodexAccountClient implements AutoCloseable {
             send(Json.object("method","initialized","params",Json.object()));
         }
 
-        ObjectNode snapshot() throws IOException {
-            JsonNode account = call("account/read", Json.object("refreshToken",false)).path("account");
+        ObjectNode snapshot(boolean refreshToken) throws IOException {
+            JsonNode account = call("account/read", Json.object("refreshToken",refreshToken)).path("account");
             if (!account.isObject() && !account.isNull()) throw unavailable();
             return Json.object("account",account,"limits",account.isNull() ? null : call("account/rateLimits/read",Json.object()));
         }
@@ -169,7 +169,7 @@ final class CodexAccountClient implements AutoCloseable {
                             || !loginId.equals(params.path("loginId").textValue())) continue;
                     if (!params.path("success").booleanValue()) return;
                     timeout(20);
-                    ObjectNode snapshot = snapshot();
+                    ObjectNode snapshot = snapshot(false);
                     if (snapshot.path("account").isObject()) result = snapshot;
                     return;
                 }

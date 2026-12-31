@@ -289,6 +289,7 @@
         "docs/architecture/control-plane.md"
       ],
       "limitations": [
+        "Java POST /executions returns the committed PENDING plan before background reconciliation and dispatch",
         "Execution plan snapshots and attempt history are durable",
         "Logical steps materialize unfrozen (PENDING, frozenSpecHash/frozenAt null) and freeze only when a claim or gate decision becomes authoritative; engine-level reconcileExecution is the single idempotent autonomous progression path and resumeAfterResult is a compatibility alias",
         "Targeted dispatchAttempt(stepAttemptId) gives claim-to-dispatch affinity; dispatchNext/recover() is the global background drain with per-record retryable isolation and a bounded batch; terminal dispatch failures are reconciled against the execution that actually owns the attempt",
@@ -2268,6 +2269,8 @@
       "sources": [
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/RuntimeProfiles.java",
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/WorkbenchCommandService.java",
+        "desktop/runtime.mjs",
+        "packages/cli/src/stack.mjs",
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccounts.java",
         "backend/control-plane/src/main/java/io/tenvyr/control/runtime/CodexAccountClient.java",
         "backend/platform/src/main/java/io/tenvyr/platform/CodexAccount.java",
@@ -2289,6 +2292,7 @@
       "tests": [
         "backend/control-plane/src/test/java/io/tenvyr/control/runtime/RuntimeCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/executorhost/CodexSessionCheck.java",
+        "packages/cli/test/stack.test.mjs",
         "backend/control-plane/src/test/java/io/tenvyr/control/runtime/CodexAccountCheck.java",
         "backend/control-plane/src/test/java/io/tenvyr/control/CodexAccountsIntegrationCheck.java",
         "frontend/src/lib/tenvyr-api/picker-readiness.test.mjs",
@@ -2305,6 +2309,7 @@
       ],
       "limitations": [
         "Java host for Codex 0.163.0, read-only and ephemeral by default. Opt-in persistent threads are scoped to one team run, workspace lease, role, revision, model and local login",
+        "New App Server profiles and managed accounts support host HTTPS proxy settings. A denied turn requires operator action. Managed refresh asks Codex to refresh its token.",
         "Named Codex profiles support device login, quota checks and independent role conversations for a trusted local operator. Profiles share OS permissions. The hashed username and ChatGPT email cannot distinguish subscriptions sharing an email",
         "Quota pauses apply to managed Codex connections only. Refresh after reset. No silent account rotation, live model probe or interactive approvals. Expiry clears Tenvyr references only",
         "Interrupt is best effort with process termination fallback. Uncertain submissions require review. Signed callbacks report verified usage deltas on success only. Paid subscription behavior is unverified"

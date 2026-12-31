@@ -138,6 +138,15 @@ final class CodexAppServer {
                 && (!item.hasNonNull("phase") || "final_answer".equals(item.path("phase").textValue()));
     }
 
+    private static boolean unauthorized(JsonNode info) {
+        if ("unauthorized".equals(info.textValue())) return true;
+        for (String type : List.of("httpConnectionFailed", "responseStreamConnectionFailed",
+                "responseStreamDisconnected", "responseTooManyFailedAttempts")) {
+            if (info.path(type).path("httpStatusCode").intValue() == 401) return true;
+        }
+        return false;
+    }
+
     private static Supervisor.Outcome completed(JsonNode turn, String answer, JsonNode usage, CodexSession session) {
         String status = turn.path("status").asText();
         boolean success = "completed".equals(status) && !turn.hasNonNull("error") && answer != null && !answer.isBlank();
@@ -145,6 +154,10 @@ final class CodexAppServer {
             String state = success ? "READY" : "interrupted".equals(status) ? "INTERRUPTED" : "FAILED";
             usage = session.terminal(state, usage);
         }
+        if ("failed".equals(status) && unauthorized(turn.at("/error/codexErrorInfo")))
+            return new Supervisor.Outcome("auth_required", -1, "", "",
+                    "Codex rejected the login. Refresh the account in Runtimes or run codex login for a CLI connection.",
+                    null, null, null);
         return success ? new Supervisor.Outcome("succeeded", 0, answer, "", null, null, null, null, usage)
                 : failed("Codex turn failed, was interrupted or had no final answer");
     }
@@ -170,7 +183,11 @@ final class CodexAppServer {
             if (method.equals("turn/completed")) {
                 JsonNode turn = params.path("turn");
                 if (!turnId.equals(turn.path("id").textValue())) continue;
-                return completed(turn, answer, usage, session);
+                Supervisor.Outcome outcome = completed(turn, answer, usage, session);
+                // Only a live denial for this turn invalidates the managed login. Replays may predate a new login.
+                if (account != null && "auth_required".equals(outcome.kind()))
+                    account.record(Json.value(null), Json.object());
+                return outcome;
             }
             if (!turnId.equals(params.path("turnId").textValue())) continue;
             if (method.equals("item/completed")) {
