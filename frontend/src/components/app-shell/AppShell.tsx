@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { createContext, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -9,6 +9,7 @@ import {
   PlayCircle,
   ListOrdered,
   LayoutDashboard,
+  Activity,
   BellRing,
   Layers,
   History,
@@ -17,6 +18,14 @@ import {
 } from "lucide-react";
 import { tenvyrApi } from "../../lib/tenvyr-api/client.ts";
 
+import type { MonitoringSnapshot } from "../../lib/tenvyr-api/types.ts";
+
+export const MonitoringContext = createContext<{
+  sample: MonitoringSnapshot | null | undefined;
+  refresh: () => void;
+  refreshing: boolean;
+}>({ sample: undefined, refresh: () => {}, refreshing: false });
+
 export type AppShellProps = {
   children: React.ReactNode;
   onNewApprovals?: () => void;
@@ -24,6 +33,32 @@ export type AppShellProps = {
 
 export function AppShell({ children, onNewApprovals }: AppShellProps) {
   const pathname = usePathname();
+  const [sample, setSample] = useState<MonitoringSnapshot | null>();
+  const [refreshing, setRefreshing] = useState(false);
+  const pending = useRef(false);
+  const refreshMonitoring = useCallback(async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setRefreshing(true);
+    try {
+      setSample(await tenvyrApi.getMonitoring());
+    } catch {
+      setSample(null);
+    } finally {
+      setRefreshing(false);
+      pending.current = false;
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshMonitoring();
+    const ticker = setInterval(refreshMonitoring, 15000);
+    window.addEventListener("focus", refreshMonitoring);
+    return () => {
+      clearInterval(ticker);
+      window.removeEventListener("focus", refreshMonitoring);
+    };
+  }, [refreshMonitoring]);
   const [gatewayStatus, setGatewayStatus] = useState<"checking" | "online" | "offline">("checking");
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState<number>(0);
 
@@ -128,6 +163,15 @@ export function AppShell({ children, onNewApprovals }: AppShellProps) {
             >
               <LayoutDashboard size={16} aria-hidden="true" />
               <span>Overview</span>
+            </Link>
+            <Link href="/monitoring" aria-current={pathname === "/monitoring" ? "page" : undefined}
+              className={isActive("/monitoring") ? "nav-link active" : "nav-link"}>
+              <Activity size={16} aria-hidden="true" />
+              <span>Monitoring</span>
+              {sample === null ? <AlertCircle size={14} color="var(--accent-amber)" aria-label="Monitoring unavailable" />
+                : sample?.alerts.length ? <span className="monitor-badge" aria-label={sample.alerts.length + " active alerts"}>
+                  {sample.alerts.length}
+                </span> : null}
             </Link>
           </div>
 
@@ -262,7 +306,9 @@ export function AppShell({ children, onNewApprovals }: AppShellProps) {
             </div>
           </div>
         )}
-        <main>{children}</main>
+        <MonitoringContext.Provider value={{ sample, refresh: refreshMonitoring, refreshing }}>
+          <main>{children}</main>
+        </MonitoringContext.Provider>
       </div>
     </div>
   );

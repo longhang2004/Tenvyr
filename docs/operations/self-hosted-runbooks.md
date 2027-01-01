@@ -3,7 +3,7 @@ title: "Self-hosted deployment runbooks"
 status: current
 audience:
   - operator
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 sources:
   - backend/operations/src/main/java/io/tenvyr/operations/Anchors.java
   - scripts/self-hosted/anchors.mjs
@@ -31,6 +31,10 @@ An image tag alone is never proof of an upgrade: a source-build upgrade
 proves the checkout is the exact clean release commit, bakes the proven
 SHA into the images, verifies it on the running containers, and records
 both values in `deploy.env` only after success.
+
+## Service health
+
+Use [monitoring and alerts](monitoring.md) to check the control plane, PostgreSQL, dispatch queue and recovery loop. The supported core profile can be monitored without installing the frontend.
 
 ## Install / fresh start
 

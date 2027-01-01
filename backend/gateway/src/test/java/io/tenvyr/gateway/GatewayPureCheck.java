@@ -43,8 +43,12 @@ public final class GatewayPureCheck {
             check(Json.parse(routes.directories("link").body()).path("currentPath").asText().equals(root.resolve("link").toString()),"stat follows requested symlink, preserves lexical path");
             check(routes.directories("file").status()==400&&routes.directories("missing").status()==400,"filesystem errors");
             check(Json.parse(routes.directories("/").body()).path("parentPath").isNull(),"root has no parent");
-            check(GatewayRoutes.ROUTES.size()==52,"all 52 forwarded routes plus root/health/workbench/webhook and filesystem");
-            check(new HashSet<>(GatewayRoutes.ROUTES.stream().map(r->r.method()+" "+r.pattern()).toList()).size()==52,"distinct route contract");
+            check("/api/workbench/monitoring".equals(GatewayRoutes.desktopPath("GET","/desktop/api/workbench/monitoring")),
+                    "paired dashboard has a read-only monitoring route");
+            check(GatewayRoutes.desktopPath("POST","/desktop/api/workbench/monitoring")==null
+                    && GatewayRoutes.desktopPath("GET","/desktop/metrics")==null,"no write or raw scrape over IPC");
+            check(GatewayRoutes.ROUTES.size()==53,"all 53 forwarded routes plus root/health/workbench/webhook and filesystem");
+            check(new HashSet<>(GatewayRoutes.ROUTES.stream().map(r->r.method()+" "+r.pattern()).toList()).size()==53,"distinct route contract");
             check(GatewayRoutes.ROUTES.stream().anyMatch(r->r.method().equals("POST")&&r.pattern().equals("/api/workbench/commands/executions/:executionId/continue")),"continuation command is routable");
             check(GatewayRoutes.ROUTES.stream().anyMatch(r->r.method().equals("GET")&&r.pattern().equals("/api/workbench/executions/:executionId/diff")),"bounded diff projection is routable");
             check(routes.handle("GET","/workbench",Map.of(),"").body().toLowerCase(Locale.ROOT).contains("<!doctype html>"),"real workbench resource");

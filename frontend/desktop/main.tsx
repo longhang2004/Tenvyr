@@ -2,6 +2,7 @@ import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { AppShell } from "../src/components/app-shell/AppShell.tsx";
+import Monitoring from "../src/app/monitoring/page.tsx";
 import Dashboard from "../src/app/dashboard/page.tsx";
 import Workspaces from "../src/app/workspaces/page.tsx";
 import Runtimes from "../src/app/runtimes/page.tsx";
@@ -15,7 +16,7 @@ import Run from "../src/app/runs/[executionId]/page.tsx";
 import { useRoute } from "./navigation.tsx";
 
 const pages = new Map([
-  ["/dashboard", Dashboard], ["/workspaces", Workspaces], ["/runtimes", Runtimes],
+  ["/monitoring", Monitoring], ["/dashboard", Dashboard], ["/workspaces", Workspaces], ["/runtimes", Runtimes],
   ["/attention", Attention], ["/approvals", Approvals], ["/advanced/audit", Audit],
   ["/advanced/pipelines", Pipelines], ["/runs", Runs], ["/runs/new", NewRun],
 ]);

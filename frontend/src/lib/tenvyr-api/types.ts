@@ -790,3 +790,27 @@ export type LegacyExecution = {
   terminationReason?: string | null;
   steps?: StepExecution[];
 };
+
+export type MonitoringHour = { completed: number; failed: number; cancelled: number };
+export const MONITORING_ALERTS = [
+  "database_unavailable", "executor_unavailable", "recovery_stale",
+  "dispatch_lag", "attempt_overdue", "failure_spike", "quota_paused",
+] as const;
+export type MonitoringAlert = (typeof MONITORING_ALERTS)[number];
+export type MonitoringSnapshot = {
+  sampledAt: string;
+  database: "ready" | "postgres-unreachable" | "migrations-required" | "query-failed";
+  executor: "ready" | "not-configured" | "unavailable" | "unsupported";
+  recoveryAgeSeconds: number | null;
+  metrics: (MonitoringHour & {
+    running: number;
+    pending: number;
+    waiting: number;
+    dispatchDue: number;
+    oldestDueSeconds: number;
+    overdueAttempts: number;
+    quotaPaused: number;
+  }) | null;
+  hours: MonitoringHour[];
+  alerts: MonitoringAlert[];
+};

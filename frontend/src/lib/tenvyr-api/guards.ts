@@ -8,6 +8,8 @@
  * not to "READY".
  */
 import {
+  MONITORING_ALERTS,
+  type MonitoringSnapshot,
   CONNECTION_STATUS_REASON_CODES,
   CONNECTION_STATUS_STATES,
   type ActiveAuthFlowV1,
@@ -574,4 +576,33 @@ export function parseCodexLogin(value: unknown, alias: string) {
   }
   const { connectionId, flowId, verificationUrl, userCode, expiresAt } = value;
   return { connectionId, flowId, verificationUrl, userCode, expiresAt };
+}
+
+export function parseMonitoring(value: unknown): MonitoringSnapshot {
+  const count = (n: unknown) => typeof n === "number" && Number.isSafeInteger(n) && n >= 0;
+  const outcomes = ["completed", "failed", "cancelled"] as const;
+  if (!isRecord(value) || typeof value.sampledAt !== "string" || !Number.isFinite(Date.parse(value.sampledAt))
+      || typeof value.database !== "string"
+      || !["ready", "postgres-unreachable", "migrations-required", "query-failed"].includes(value.database)
+      || typeof value.executor !== "string"
+      || !["ready", "unavailable", "not-configured", "unsupported"].includes(value.executor)
+      || !(value.recoveryAgeSeconds === null || count(value.recoveryAgeSeconds))
+      || !Array.isArray(value.alerts) || !value.alerts.every(code => MONITORING_ALERTS.includes(code))
+      || (value.database !== "ready") !== value.alerts.includes("database_unavailable")
+      || (value.executor === "unavailable") !== value.alerts.includes("executor_unavailable")
+      || !Array.isArray(value.hours)) {
+    throw new MalformedResponseError("monitoring");
+  }
+  const { metrics, hours } = value;
+  if (value.database === "ready") {
+    if (!isRecord(metrics) || ![...outcomes, "running", "pending", "waiting", "dispatchDue",
+      "oldestDueSeconds", "overdueAttempts", "quotaPaused"].every(key => count(metrics[key]))
+      || hours.length !== 24 || !hours.every(h => isRecord(h) && outcomes.every(key => count(h[key])))
+      || !outcomes.every(key => hours.reduce((sum, hour) => sum + hour[key], 0) === metrics[key])) {
+      throw new MalformedResponseError("monitoring.metrics");
+    }
+  } else if (metrics !== null || hours.length) {
+    throw new MalformedResponseError("monitoring.database");
+  }
+  return value as MonitoringSnapshot;
 }

@@ -1,0 +1,18 @@
+groups:
+  - name: tenvyr
+    interval: 15s
+    rules:
+      - alert: TenvyrControlPlaneDown
+        expr: up{job="tenvyr"} == 0
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Tenvyr control plane scrape failed"
+      - alert: TenvyrOperatorAction
+        expr: tenvyr_alert{job="tenvyr"} == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Tenvyr alert persists ({{ $labels.reason }})"

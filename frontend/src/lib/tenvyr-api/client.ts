@@ -1,6 +1,6 @@
 import { gatewayRequest } from "./transport.ts";
 import { TenvyrApiError } from "./errors.ts";
-import { MalformedResponseError, parseExecutionDiff, parseExecutionEvents, parseWorkbenchCommandResult } from "./guards.ts";
+import { MalformedResponseError, parseMonitoring, parseExecutionDiff, parseExecutionEvents, parseWorkbenchCommandResult } from "./guards.ts";
 import type {
   ExecutionEventCursor,
   ExecutionEventSummary,
@@ -130,6 +130,10 @@ export class TenvyrApiClient {
   // Health
   async getHealth(): Promise<ApiResponse<{ status: string; service: string }>> {
     return this.request("/health");
+  }
+
+  async getMonitoring() {
+    return parseMonitoring(await this.request("/api/workbench/monitoring", { timeoutMs: 8000 }));
   }
 
   // Runtime Onboarding

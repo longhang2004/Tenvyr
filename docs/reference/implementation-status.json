@@ -245,7 +245,7 @@
         "Thin HTTP and WebSocket relay; no production agent-memory API",
         "API and Gateway webhook endpoints are unauthenticated by design in Milestone 0; authentication is an explicit future security requirement before externally exposed production deployment or auth milestones",
         "Local boundary: loopback default bind; CORS_ORIGIN is a bounded explicit allow-list shared by HTTP and WebSocket; a literal '*' fails closed",
-        "Java gateway forwards 52 routes, including POST continuation, POST decide-tool and GET execution diff. GatewayCheck verifies the route list, body forwarding and loopback behavior."
+        "Java gateway forwards 53 routes, including GET monitoring, POST continuation, POST decide-tool and GET execution diff. GatewayCheck verifies the route list, body forwarding and loopback behavior."
       ],
       "java_go": {
         "disposition": "migrated",
@@ -1357,6 +1357,37 @@
         ],
         "verification": "real integration and cutover gates; latest published tree verified by required CI"
       }
+    },
+    {
+      "id": "workbench-operational-monitoring",
+      "status": "implemented",
+      "sources": [
+        "backend/control-plane/src/main/java/io/tenvyr/control/OperationalMonitor.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/ControlPlaneRuntime.java",
+        "backend/control-plane/src/main/java/io/tenvyr/control/engine/RuntimeRecoveryService.java",
+        "backend/gateway/src/main/java/io/tenvyr/gateway/GatewayRoutes.java",
+        "frontend/src/app/monitoring/page.tsx",
+        "frontend/src/components/app-shell/AppShell.tsx",
+        "frontend/src/lib/tenvyr-api/guards.ts",
+        "frontend/desktop/main.tsx",
+        "monitoring/prometheus.yml",
+        "monitoring/alerts.yml"
+      ],
+      "tests": [
+        "backend/control-plane/src/test/java/io/tenvyr/control/MonitoringCheck.java",
+        "backend/gateway/src/test/java/io/tenvyr/gateway/GatewayPureCheck.java",
+        "frontend/src/lib/tenvyr-api/client.test.mjs",
+        "scripts/desktop-smoke.mjs",
+        "monitoring/alerts.test.yml"
+      ],
+      "docs": [
+        "docs/operations/monitoring.md",
+        "docs/architecture/workbench.md"
+      ],
+      "limitations": [
+        "Private single-owner Java deployment. The local executor probe checks loopback readiness only. Provider and broker health are outside the probe.",
+        "Rolling outcome counts use execution history. External retention and notification delivery require an operator-managed collector and receiver."
+      ]
     },
     {
       "id": "operator-workbench-projections",

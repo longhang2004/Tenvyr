@@ -24,6 +24,7 @@ public final class ControlPlaneRuntime implements AutoCloseable {
     private final ProviderDiscoveryService providers;
     private final WorkspaceExecutionService leases;
     private final ControlRoutes routes;
+    private final OperationalMonitor monitor;
     private final CodexAccounts accounts;
     private final HarnessTools harness;
     private final AgentAdapter.Handlers handlers;
@@ -54,6 +55,7 @@ public final class ControlPlaneRuntime implements AutoCloseable {
         Consumer<String> effectiveProjection = projection != null ? projection : (s -> {});
         this.engine = new EngineService(pipelines, executions, inbox, events, outbox, runtimeFacade, effectiveProjection);
         this.recovery = new RuntimeRecoveryService(db, outbox, inbox, engine, new SupervisionService(db, inbox, engine, environment), authority);
+        this.monitor = new OperationalMonitor(db,environment,recovery::lastCompletedAt);
         RuntimeOnboardingService onboarding = new RuntimeOnboardingService(environment);
         ModelSourceService sources = new ModelSourceService(db, new ModelDiscoveryService(environment));
         HandoffService handoffs = new HandoffService(db, executions, coordination, leases);
@@ -72,6 +74,7 @@ public final class ControlPlaneRuntime implements AutoCloseable {
 
     public void registerLegacyRoutes(Http http) {
         routes.register(http, accounts);
+        monitor.register(http);
         if (harness != null) harness.register(http);
     }
 

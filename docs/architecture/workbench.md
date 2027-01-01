@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - operator
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 sources:
   - backend/control-plane/src/main/java/io/tenvyr/control/runtime/EfficiencyMetrics.java
   - frontend/src/app/runs/[executionId]/UsageBreakdown.tsx
@@ -204,6 +204,7 @@ logs, chain of thought, or artifact bytes.
 ## Implemented (slice 5 — Canonical Next.js Operator Workbench)
 
 - Canonical Operator Workbench UI hosted via Next.js on port 4000:
+  - `/monitoring` shows [operational health and alerts](../operations/monitoring.md) from the Java control plane through `GET /api/workbench/monitoring`.
   - `/dashboard`: System readiness, runtime connection summary, active/recent runs, pending approvals attention, New Team Run CTA.
   - `/runtimes`: Two tabs — **Agent Runtimes** (guided onboarding for Codex, Claude Code, OpenCode: CLI auth guidance, runtime-owned provider rows, connection testing, revision, revocation) and **Advanced Catalogs** (P2).
   - `/workspaces`: Workspace repository management, frozen snapshot views, execution isolation (shared | git-worktree), preserved execution workspaces.
