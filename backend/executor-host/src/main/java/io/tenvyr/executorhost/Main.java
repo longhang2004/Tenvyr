@@ -66,7 +66,7 @@ public final class Main implements AutoCloseable {
                     if (!lockWorkspace(lock, member, invocation) || context.signal.isCancelled())
                         return context.fail("EXECUTOR_HOST_WORKSPACE_INACTIVE","Workspace attempt is no longer active",false);
                     return launch(context, selected, cwd, fixed==null,
-                            codex ? CodexSession.open(db,lock,invocation) : null,
+                            codex ? CodexSession.open(db,lock,invocation,config.environment()) : null,
                             () -> CodexSession.cancelled(db,invocation),
                             codex ? CodexAccount.forDispatch(db,invocation.path("connection")) : null);
                 });

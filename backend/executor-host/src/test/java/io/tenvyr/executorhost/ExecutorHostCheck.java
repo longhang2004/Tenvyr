@@ -23,7 +23,7 @@ public final class ExecutorHostCheck {
     public static void main(String[] args)throws Exception {
         Path repo=Path.of(args.length>0?args[0]:".").toAbsolutePath();launcher=repo.resolve("backend/executor-host/native/tenvyr-process-launcher");root=Files.createTempDirectory("tenvyr-executor-check-").toRealPath();System.setProperty("java.class.path",String.join(java.io.File.pathSeparator,Arrays.stream(System.getProperty("java.class.path").split(java.io.File.pathSeparator)).map(p->Path.of(p).toAbsolutePath().normalize().toString()).toList()));
         try{
-            nativeChecks();configChecks(repo);codexChecks();
+            nativeChecks();configChecks(repo);codexChecks();doctorChecks();worktreeChecks();
             Supervisor.Outcome echoed=run(profile("echo",2000,65536,65536,"generic-cli"));check(echoed.kind().equals("succeeded")&&Json.parse(echoed.stdout()).path("opaque").asText().equals("input")&&echoed.stderr().equals("stderr-ok"),"Opaque stdin and bounded capture");
             Supervisor.Outcome failed=run(profile("fail",2000,65536,65536,"generic-cli"));check(failed.kind().equals("failed")&&failed.exitCode()==3,"Nonzero native exit");
             HostConfig.Profile argv=profile("argv",2000,65536,65536,"generic-cli","literal;$(touch sentinel)");check(run(argv).stdout().trim().equals("literal;$(touch sentinel)")&&!Files.exists(root.resolve("sentinel")),"No shell interpretation");
@@ -40,6 +40,14 @@ public final class ExecutorHostCheck {
         }finally{try(var paths=Files.walk(root)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.deleteIfExists(p);}}
     }
     static void codexChecks() throws Exception {
+        var policy=Json.object("type","workspaceWrite","writableRoots",Json.array(),"networkAccess",false,
+                "excludeSlashTmp",true,"excludeTmpdirEnvVar",true);
+        check(CodexAppServer.acceptsSandbox(policy,true) && !CodexAppServer.acceptsSandbox(policy,false),
+                "only a scoped worker accepts a writable sandbox");
+        for (var unsafe : List.of(policy.deepCopy().put("networkAccess",true),policy.deepCopy().put("excludeSlashTmp",false),
+                policy.deepCopy().put("excludeTmpdirEnvVar",false),policy.deepCopy().put("writableRoots",""),
+                policy.deepCopy().set("writableRoots",Json.array("/extra"))))
+            check(!CodexAppServer.acceptsSandbox(unsafe,true),"sandbox must confirm each write restriction");
         String handshake = """
                 {"id":1,"result":{"userAgent":"tenvyr/0.163.0"}}
                 {"method":"configWarning","params":{}}
@@ -140,6 +148,82 @@ public final class ExecutorHostCheck {
                 .run(Json.object("input","hello","context",Json.object("note","test"),"invocationId","private-id"), "gpt-5.4", root);
     }
 
+    static void worktreeChecks() throws IOException {
+        Path source = Files.createDirectory(root.resolve("repo"));
+        Path admin = Files.createDirectories(source.resolve(".git/worktrees/task"));
+        Path tree = Files.createDirectory(root.resolve("task"));
+        var env = Map.of("TENVYR_CODEX_WRITE_REPO",source.toString());
+        check(!io.tenvyr.platform.CodexAccount.permitsWorkerWrite(Map.of(),source.toString())
+                && !io.tenvyr.platform.CodexAccount.permitsWorkerWrite(env,tree.toString()),"exact operator allowlist");
+        Files.writeString(tree.resolve(".git"),"gitdir: "+admin+"\n");
+        Files.writeString(admin.resolve("gitdir"),tree.resolve(".git")+"\n");
+        Files.writeString(admin.resolve("commondir"),"../..\n");
+        check(CodexSession.linkedWorktree(source,tree),"matching Git registration");
+        Files.writeString(admin.resolve("gitdir"),source.resolve(".git")+"\n");
+        check(!CodexSession.linkedWorktree(source,tree),"refuse stale registration");
+        Files.writeString(tree.resolve(".git"),"gitdir: "+source.resolve(".git")+"\n");
+        check(!CodexSession.linkedWorktree(source,tree),"refuse main repository metadata");
+    }
+
+    static void doctorChecks() throws Exception {
+        Path binary = Files.writeString(root.resolve("codex"), """
+            #!/usr/bin/python3 -u
+            import json, os, sys
+            from pathlib import Path
+            assert not {'OPENAI_API_KEY','HTTPS_PROXY','NO_PROXY','SSL_CERT_FILE'}.intersection(os.environ)
+            home=Path(os.environ['HOME'])
+            if sys.argv[1:] == ['--version']:
+                print('codex-cli 0.163.0')
+                sys.exit()
+            if sys.argv[1:] == ['login','status']:
+                print('private-email')
+                sys.exit(int((home/'logged-out').exists()))
+            assert sys.argv[1:] == ['app-server','--listen','stdio://']
+            assert Path.cwd()!=home and not list(Path.cwd().iterdir())
+            def send(**fields): print(json.dumps(fields))
+            for line in sys.stdin:
+                req=json.loads(line)
+                method=req['method']
+                if method=='initialized': continue
+                if method=='initialize': send(id=req['id'],result={})
+                elif method=='thread/start':
+                    assert req['params']['ephemeral'] and req['params']['sandbox']=='read-only'
+                    send(id=req['id'],result=dict(thread=dict(id='th',ephemeral=True),cwd=os.getcwd(),
+                        sandbox=dict(type='readOnly',networkAccess=False),approvalPolicy='on-request',approvalsReviewer='user'))
+                elif method=='turn/start':
+                    with (home/'probes').open('a') as f: print('turn',file=f)
+                    send(id=req['id'],result=dict(turn=dict(id='tu')))
+                    if (home/'denied').exists():
+                        send(method='turn/completed',params=dict(threadId='th',turn=dict(id='tu',status='failed',
+                            error=dict(codexErrorInfo='unauthorized',message='private-detail'))))
+                    else:
+                        send(method='item/completed',params=dict(threadId='th',turnId='tu',item=dict(
+                            type='agentMessage',phase='final_answer',text='TENVYR_OK')))
+                        send(method='turn/completed',params=dict(threadId='th',turn=dict(id='tu',status='completed')))
+                else: raise AssertionError()
+            """);
+        check(binary.toFile().setExecutable(true),"doctor fixture executable");
+        Map<String,String> env=Map.of("HOME",root.toString(),"PATH",root.toString(),"OPENAI_API_KEY","private-key",
+                "HTTPS_PROXY","https://user:password@proxy.test","NO_PROXY","host","SSL_CERT_FILE","relative.crt");
+        var network = Map.of("HTTPS_PROXY","http://proxy.test:8080","NO_PROXY","localhost","SSL_CERT_FILE","/ca.pem");
+        Map<String,String> filtered = new HashMap<>();
+        io.tenvyr.platform.CodexAccount.copyNetworkEnv(network,filtered);
+        check(network.equals(filtered),"preserve proxy origin and CA");
+        Path probes=root.resolve("probes");
+        var local=CodexDoctor.check(launcher,env,false);
+        check("local_only".equals(local.path("status").asText()) && !Files.exists(probes)
+                && !local.toString().contains("private"),"local checks spend no quota and redact identity");
+        Files.createFile(root.resolve("logged-out"));
+        check("login_required".equals(CodexDoctor.check(launcher,env,true).path("status").asText())
+                && !Files.exists(probes),"signed out stays local");
+        Files.delete(root.resolve("logged-out"));
+        check("live_ok".equals(CodexDoctor.check(launcher,env,true).path("status").asText())
+                && Files.readAllLines(probes).size()==1,"single isolated live check");
+        Files.createFile(root.resolve("denied"));
+        var denied=CodexDoctor.check(launcher,env,true);
+        check("auth_required".equals(denied.path("status").asText()) && Files.readAllLines(probes).size()==2
+                && !denied.toString().contains("private"),"live auth denial is distinct and redacted");
+    }
     static void nativeChecks(){
         for(String kind:List.of("generic-cli","claude","codex","opencode")){NativeOutput.Result direct=nativeResult(kind,"{\"tasks\":[]}");check(direct.success()&&direct.output().path("tasks").isArray(),"Direct JSON "+kind);check(!nativeResult(kind,"not JSON").success(),"Malformed native output "+kind);check(!nativeResult(kind,"").success(),"Empty native output "+kind);}
         String codex="{\"type\":\"thread.started\"}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"first\\\":true}\"}}\n{\"type\":\"item.completed\",\"item\":{\"type\":\"agent_message\",\"text\":\"{\\\"final\\\":true}\"}}";check(nativeResult("codex",codex).output().path("final").asBoolean(),"Last Codex assistant message");

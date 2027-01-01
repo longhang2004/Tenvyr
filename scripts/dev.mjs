@@ -362,7 +362,7 @@ export function buildManifest(env = process.env) {
       // summaries may still display localhost.
       url: `http://127.0.0.1:${port}`,
       command: spec.command ?? "pnpm",
-      args: spec.args ?? (spec.name === "workbench" ? ["exec", "next", "dev", "-p", String(port)] : ["run", spec.script]),
+      args: spec.args ?? (spec.name === "workbench" ? ["exec", "next", "dev", "-H", "127.0.0.1", "-p", String(port)] : ["run", spec.script]),
       cwd: join(ROOT, spec.dir),
       env: sharedDevEnv,
     };

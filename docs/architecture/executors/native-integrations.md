@@ -4,7 +4,7 @@ status: current
 audience:
   - developer
   - product
-last_verified: 2026-12-22
+last_verified: 2026-12-31
 sources:
   - backend/executor-host/src/main/java/io/tenvyr/executorhost/CodexAppServer.java
   - backend/platform/src/main/java/io/tenvyr/platform/CodexAccount.java
@@ -59,12 +59,45 @@ For a managed account, open **Runtimes** and use **Refresh quota** to
 request a token refresh from Codex. Sign in again if required.
 The executor never resubmits a denied turn automatically.
 
+### Operator diagnostics
+
+From a trusted checkout after `pnpm backend:build`, run `pnpm codex:check`.
+It checks the default CLI under the operator's HOME and reports the observed
+and expected versions and local login status. Require `versionMatches: true`
+for the tested version. A successful `local_only` result makes no model
+request and cannot prove provider access. This check does not test managed
+profiles or a custom CODEX_HOME.
+
+Only with permission to use quota, run `pnpm codex:check --live`. After
+the local checks it submits one fixed prompt in an empty temporary directory
+through an ephemeral read-only App Server thread. Expect `live_ok`. A
+`login_required` or `auth_required` result requires signing in again. A
+failed check exits nonzero. The report omits provider messages, user
+identity and model output. Use trusted CLI settings and disable external
+tools before probing. The operator command is unavailable over HTTP.
+
+### Worktree permissions
+
 Choose a read-only task in a trusted workspace. The Java executor starts
 `codex app-server --listen stdio://` once per invocation. It checks the
-returned cwd, model, persistence mode, read-only sandbox, disabled sandbox
+returned cwd, model, persistence mode, requested sandbox, disabled sandbox
 network access and user approval policy before sending a task. The host
 refuses server-initiated requests, including approvals. Use a trusted CLI
 configuration. Runtime-configured tools may still be available.
+
+Read-only is the default. To allow edits, follow the
+[worker write instructions](../../operations/tenvyr-cli.md#worker-write-access).
+On a new run only, the optional top-level `codexSession` can include
+`"workerWrite": true` alongside consent and retention. The control plane
+checks the clean source, explicit repository allowlist, isolated lease,
+single worker selection and concurrency limit. The host rechecks the
+operator setting, active lease, dispatch, role and pinned connection
+before allowing the worker to request workspace write. It requires no
+additional writable roots, excludes /tmp and TMPDIR, and requires sandbox
+network access to be disabled. Expiry triggers shutdown of an active
+writable process. Planners and verifiers using App Server stay read-only.
+Other runtime types have independent permissions. A Git worktree shares
+repository metadata and the OS account. Use only trusted repositories.
 
 ### Managed Codex accounts
 

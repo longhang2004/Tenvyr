@@ -109,6 +109,17 @@ public final class RuntimeCheck {
             try { WorkbenchCommandService.codexConsent(request,true); throw new AssertionError("invalid consent accepted"); }
             catch (RuntimeFailure expected) {}
         }
+        var write = consent.deepCopy().put("workerWrite",true);
+        request.set("codexSession",write);
+        try { WorkbenchCommandService.codexConsent(request,true); throw new AssertionError("write in shared checkout"); }
+        catch (RuntimeFailure expected) {}
+        request.put("executionIsolation","git-worktree");
+        check(WorkbenchCommandService.codexConsent(request,true).equals(write),"explicit worktree consent");
+        for (var bad : List.of(write.deepCopy().put("workerWrite","true"),write.deepCopy().put("owner","other"))) {
+            request.set("codexSession",bad);
+            try { WorkbenchCommandService.codexConsent(request,true); throw new AssertionError("invalid worker permission"); }
+            catch (RuntimeFailure expected) {}
+        }
         var now = java.time.Instant.EPOCH;
         var expiry = now.plusSeconds(3600);
         var entry = Json.object("role","worker","state","RUNNING","invocationId","private","threadId","private");

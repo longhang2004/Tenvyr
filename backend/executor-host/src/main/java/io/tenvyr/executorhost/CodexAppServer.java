@@ -16,6 +16,15 @@ final class CodexAppServer {
                 && profile.args().equals(List.of("app-server", "--listen", "stdio://"));
     }
 
+    static boolean acceptsSandbox(JsonNode policy, boolean write) {
+        if (!Json.value(false).equals(policy.path("networkAccess"))) return false;
+        if (!write) return "readOnly".equals(policy.path("type").textValue());
+        return "workspaceWrite".equals(policy.path("type").textValue())
+                && Json.array().equals(policy.path("writableRoots"))
+                && Json.value(true).equals(policy.path("excludeSlashTmp"))
+                && Json.value(true).equals(policy.path("excludeTmpdirEnvVar"));
+    }
+
     private final InputStream fromServer;
     private final OutputStream toServer;
     private int remaining;
@@ -43,9 +52,12 @@ final class CodexAppServer {
                     Json.object("name", "tenvyr", "title", "Tenvyr", "version", "0.1.0")));
             send(Json.object("method", "initialized", "params", Json.object()));
             boolean resume = session != null && session.resuming();
+            boolean write = session != null && session.writable();
+            ObjectNode config = Json.object("web_search", "disabled");
+            if (write) config.set("sandbox_workspace_write",Json.object("network_access",false,
+                    "writable_roots",Json.array(),"exclude_slash_tmp",true,"exclude_tmpdir_env_var",true));
             ObjectNode settings = Json.object("cwd", cwd.toString(),
-                    "sandbox", "read-only", "approvalPolicy", "on-request",
-                    "config", Json.object("web_search", "disabled"));
+                    "sandbox", write ? "workspace-write" : "read-only", "approvalPolicy", "on-request", "config",config);
             JsonNode auth = null;
             if (session != null || account != null) {
                 auth = request(5, "account/read", Json.object("refreshToken",false)).path("account");
@@ -80,10 +92,9 @@ final class CodexAppServer {
                     || session != null && (!started.path("model").isTextual() || started.path("model").asText().isBlank())
                     || !"on-request".equals(started.path("approvalPolicy").textValue())
                     || !"user".equals(started.path("approvalsReviewer").textValue())
-                    || !"readOnly".equals(started.at("/sandbox/type").textValue())
-                    || !started.at("/sandbox/networkAccess").equals(Json.value(false))
+                    || !acceptsSandbox(started.path("sandbox"),write)
                     || model != null && !model.equals(started.path("model").textValue())) {
-                throw new CodexSession.Refused("Codex did not confirm the requested workspace, model or read-only policy");
+                throw new CodexSession.Refused("Codex did not confirm the requested workspace, model or sandbox policy");
             }
             if (resume) lastTurn(started.path("thread"), cwd, session);
             String threadId = id(started.path("thread"));

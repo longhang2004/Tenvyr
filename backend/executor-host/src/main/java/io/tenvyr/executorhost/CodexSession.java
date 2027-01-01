@@ -5,7 +5,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.tenvyr.platform.Db;
 import io.tenvyr.platform.Json;
 import io.tenvyr.platform.CodexAccount;
+import java.io.IOException;
 import java.time.Instant;
+import java.util.Map;
+import java.nio.file.*;
 
 /** One writer holds the transaction advisory lock. Each checkpoint commits independently of that lock. */
 final class CodexSession {
@@ -27,14 +30,37 @@ final class CodexSession {
         this.entry = entry;
     }
 
+    // Check both sides of Git's registration before trusting the saved execution path.
+    static boolean linkedWorktree(Path source, Path tree) {
+        try {
+            Path marker = tree.resolve(".git");
+            String link = gitPointer(marker);
+            if (!link.startsWith("gitdir: ")) return false;
+            Path admin = tree.resolve(link.substring(8)).toRealPath();
+            Path common = source.resolve(".git");
+            return common.resolve("worktrees").equals(admin.getParent())
+                    && admin.resolve(gitPointer(admin.resolve("commondir"))).toRealPath().equals(common)
+                    && admin.resolve(gitPointer(admin.resolve("gitdir"))).toRealPath().equals(marker);
+        } catch (IOException | InvalidPathException e) { return false; }
+    }
+
+    private static String gitPointer(Path file) throws IOException {
+        if (!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS) || Files.size(file)>8192) throw new IOException();
+        return Files.readString(file).stripTrailing();
+    }
+
     static CodexSession open(Db db, Db lock, JsonNode invocation) {
+        return open(db,lock,invocation,Map.of());
+    }
+
+    static CodexSession open(Db db, Db lock, JsonNode invocation, Map<String,String> env) {
         String lease = HostConfig.workspace(invocation).workspaceExecutionId();
         String execution = Json.text(invocation, "executionId"), invocationId = Json.text(invocation, "invocationId");
         // Keep a preserved worktree from being released while an interrupted process is draining.
         if (!lock.exists("SELECT 1 WHERE pg_try_advisory_xact_lock_shared(hashtextextended(?::text,0))", lease))
             throw new Refused("Workspace release is in progress");
         ObjectNode run = lock.one("""
-            SELECT r."codexSessions", CASE
+            SELECT r."codexSessions", w.mode, w."sourcePath", w."executionPath", CASE
               WHEN i."plannerStepId" = s."stepId" THEN 'planner'
               WHEN i."verifierStepId" = s."stepId" THEN 'verifier'
               WHEN i."workerManifest" @> jsonb_build_array(jsonb_build_object('logicalStepId',s.id::text)) THEN 'worker'
@@ -64,6 +90,12 @@ final class CodexSession {
                       AND "currentRevisionNumber"=? AND "statusState"<>'REVOKED'
                     """, connection, ref.get("revisionNumber")))
             throw new Refused("Codex session scope has changed");
+        boolean write = "worker".equals(role) && consent.hasNonNull("writeConnectionId");
+        if (write && (!connection.equals(consent.get("writeConnectionId").textValue())
+                || !"git-worktree".equals(run.path("mode").textValue())
+                || !CodexAccount.permitsWorkerWrite(env,run.path("sourcePath").textValue())
+                || !linkedWorktree(Path.of(run.path("sourcePath").asText()),Path.of(run.path("executionPath").asText()))))
+            throw new Refused("Codex worker write permission or worktree identity changed");
         String key = Json.hash(Json.array("local-operator", lease, role, ref, invocation.get("requestedModelId")));
         if (!lock.exists("SELECT 1 WHERE pg_try_advisory_xact_lock(hashtextextended(?::text,1))", key))
             throw new Refused("Another invocation is using this Codex session");
@@ -75,6 +107,9 @@ final class CodexSession {
         if (row == null) throw new Refused("Codex session consent is unavailable");
         ObjectNode entry = row.hasNonNull("entry") ? Json.requireObject(row.get("entry"),"session")
                 : Json.object("role",role,"state","NEW");
+        if (row.hasNonNull("entry") && entry.path("workerWrite").asBoolean()!=write)
+            throw new Refused("Codex thread permission changed");
+        if (write) entry.put("workerWrite",true);
         return new CodexSession(db, execution, invocationId, key, expires, entry);
     }
 
@@ -88,6 +123,8 @@ final class CodexSession {
         });
     }
 
+    boolean writable() { return entry.path("workerWrite").asBoolean(); }
+    long expiresAtMs() { return expiry.toEpochMilli(); }
     String threadId() { return Json.text(entry,"threadId"); }
     String turnId() { return Json.text(entry,"turnId"); }
     String model() { return Json.text(entry,"model"); }

@@ -1015,7 +1015,7 @@ export default function RuntimesPage() {
                         <div>
                           <p id="codex-app-server-help" style={{ fontSize: "0.8rem", marginBottom: "0.5rem" }}>
                             Codex App Server uses your CLI login and checks for version {status.codexAppServerVersion}.
-                            Read-only turns are ephemeral by default. Enable resume when launching a team run with a workspace. Live target tests are unavailable.
+                            Turns start read-only and ephemeral. Run <code>pnpm codex:check --live</code> from the installation to test the default CLI account. This sends a short request and may use quota.
                           </p>
                           {server ? (
                             <span>App Server ({server.connectionId}) <StatusBadge status={server.status} /></span>

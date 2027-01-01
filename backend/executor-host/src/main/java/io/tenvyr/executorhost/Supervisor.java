@@ -36,11 +36,16 @@ public final class Supervisor {
         List<String> command=new ArrayList<>(List.of(launcher.toString(),"exec",profile.command()));
         command.addAll(appServer ? profile.args() : composeArgv(profile,model));
         ProcessBuilder builder=new ProcessBuilder(command).directory(cwd.toFile());builder.environment().clear();builder.environment().putAll(environment);
+        if (appServer) CodexAccount.copyNetworkEnv(environment,builder.environment());
         Process process;try{process=builder.start();}catch(IOException|RuntimeException e){return new Outcome("spawn_failed",-1,"","","Configured process could not start",null,null,null);}
         ExecutorService io=Executors.newFixedThreadPool(appServer || cancelledByOperator!=null ? 4 : 3,r->{Thread t=new Thread(r,"tenvyr-executor-io");t.setDaemon(true);return t;});
         AtomicReference<String> limit=new AtomicReference<>();ByteArrayOutputStream stdout=new ByteArrayOutputStream(),stderr=new ByteArrayOutputStream();
         Future<?> err=io.submit(()->capture(process.getErrorStream(),stderr,profile.maxStderrBytes(),"stderr",limit));
         long wall=System.currentTimeMillis()+profile.wallTimeMs(),killAt=wall;String deadlineTrigger="wall_time";
+        if (session != null && session.writable() && session.expiresAtMs() < killAt) {
+            killAt = session.expiresAtMs();
+            deadlineTrigger = "consent_expired";
+        }
         if(deadline!=null)try{long requested=Instant.parse(deadline).toEpochMilli();if(requested<killAt){killAt=requested;deadlineTrigger="invocation_deadline";}}catch(RuntimeException ignored){}
         String trigger=null,lastSignal=null;long escalateAt=Long.MAX_VALUE;
         try {

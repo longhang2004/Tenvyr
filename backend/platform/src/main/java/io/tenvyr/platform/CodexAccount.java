@@ -10,6 +10,7 @@ import java.util.*;
 
 /** The connection owns a Codex home. Only identity and bounded provider evidence enter PostgreSQL. */
 public final class CodexAccount {
+    public static final String APP_SERVER_VERSION = "0.163.0";
     public static final List<String> NETWORK_ENV = List.of("HTTPS_PROXY","NO_PROXY","SSL_CERT_FILE");
     private final Db db;
     private final String id;
@@ -37,6 +38,33 @@ public final class CodexAccount {
         return new CodexAccount(db,id,account);
     }
 
+    /** Both services must opt into the exact canonical source repository, never a parent directory. */
+    public static boolean permitsWorkerWrite(Map<String,String> env, String source) {
+        String allowed = env.get("TENVYR_CODEX_WRITE_REPO");
+        if (allowed == null || !allowed.equals(source)) return false;
+        try {
+            Path repo = Path.of(source);
+            return repo.isAbsolute() && repo.equals(repo.toRealPath()) && Files.isDirectory(repo.resolve(".git"),LinkOption.NOFOLLOW_LINKS);
+        } catch (IOException | InvalidPathException e) { return false; }
+    }
+
+    /** Match the launcher's allowlist even when a backend is run directly from the shell. */
+    public static void copyNetworkEnv(Map<String,String> host, Map<String,String> target) {
+        NETWORK_ENV.forEach(target::remove);
+        try {
+            var proxy = java.net.URI.create(host.getOrDefault("HTTPS_PROXY",""));
+            if (("http".equalsIgnoreCase(proxy.getScheme()) || "https".equalsIgnoreCase(proxy.getScheme()))
+                    && proxy.getHost()!=null && proxy.getRawUserInfo()==null && proxy.getPort()<=65535
+                    && Set.of("","/").contains(proxy.getRawPath())
+                    && proxy.getRawQuery()==null && proxy.getRawFragment()==null) {
+                target.put("HTTPS_PROXY",proxy.getScheme()+"://"+proxy.getRawAuthority());
+                if (host.containsKey("NO_PROXY")) target.put("NO_PROXY",host.get("NO_PROXY"));
+            }
+        } catch (IllegalArgumentException ignored) { /* Drop malformed proxy URLs. */ }
+        String ca = host.get("SSL_CERT_FILE");
+        if (ca != null && ca.startsWith("/")) target.put("SSL_CERT_FILE",ca);
+    }
+
     public static boolean usable(String state) {
         return Set.of("READY","RATE_LIMITED","QUOTA_UNKNOWN").contains(state);
     }
@@ -56,8 +84,7 @@ public final class CodexAccount {
             Map<String,String> result = new HashMap<>();
             for (String name : List.of("PATH","TMPDIR","SYSTEMROOT"))
                 if (env.containsKey(name)) result.put(name,env.get(name));
-            for (String name : NETWORK_ENV)
-                if (env.containsKey(name)) result.put(name,env.get(name));
+            copyNetworkEnv(env,result);
             result.put("HOME", dir.toString());
             result.put("CODEX_HOME", dir.toString());
             return result;

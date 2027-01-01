@@ -35,7 +35,10 @@ public final class WorkbenchCommandService {
             throw new RuntimeFailure("PAYLOAD_INVALID","Codex consent is only accepted at the top level of a new team run");
         if (!input.has("codexSession")) return null;
         JsonNode request = input.path("codexSession"), hours = request.path("retentionHours");
-        if (!request.isObject() || request.size()!=2 || !request.path("consent").equals(Json.value(true))
+        boolean writable = request.path("workerWrite").equals(Json.value(true));
+        if (writable && !"git-worktree".equals(input.path("executionIsolation").textValue()))
+            throw new RuntimeFailure("PAYLOAD_INVALID","Worker write access requires Git worktree isolation");
+        if (!request.isObject() || request.size()!=(writable ? 3 : 2) || !request.path("consent").equals(Json.value(true))
                 || !hours.isIntegralNumber() || !hours.canConvertToInt() || hours.intValue()<1 || hours.intValue()>24
                 || !input.path("workspace").isObject())
             throw new RuntimeFailure("PAYLOAD_INVALID","Codex sessions require a workspace, explicit consent and 1 to 24 whole hours");
@@ -82,13 +85,24 @@ public final class WorkbenchCommandService {
             if(isolation.equals("git-worktree")&&Json.bool(frozen,"dirty",false))
                 throw new RuntimeFailure("DIRTY_SOURCE_NOT_SUPPORTED","Git isolation requires a clean source repository");
         }
+        String writer = null;
+        if (consent!=null && consent.path("workerWrite").asBoolean()) {
+            JsonNode workers = config.path("allowedWorkers"), worker = workers.path(0);
+            writer = worker.path("name").asText();
+            if (workers.size()!=1 || config.path("maxWorkersPerIteration").asInt()!=1
+                    || !"connection".equals(worker.path("kind").textValue()) || !targets.has(writer))
+                throw new RuntimeFailure("PAYLOAD_INVALID","Select one Codex App Server worker and limit workers per iteration to one");
+            if (!CodexAccount.permitsWorkerWrite(environment, frozen.path("path").textValue()))
+                throw new RuntimeFailure("PAYLOAD_INVALID","Set TENVYR_CODEX_WRITE_REPO to the canonical Git root on both services");
+        }
         ObjectNode selected=frozen==null?null:leases.allocateExecutionWorkspace(frozen,isolation,Json.text(input,"idempotencyKey"));
         ObjectNode pipeline=tx.insert("pipelines",Json.object("name",name.isEmpty()?"team-run":name,"version","1.0","steps",Json.array()));ObjectNode execution=executions.materializeExecutionWithManager(tx.connection(),pipeline,Json.object("goal",goal),null);ObjectNode run=coordination.startRun(tx,Json.text(execution,"id"),config,Instant.now().plusMillis(Json.longValue(config,"loopDeadlineMs",0)),frozen,evidence);ObjectNode lease=selected==null?null:leases.bindExecutionWorkspace(tx,Json.text(selected,"id"),Json.text(run,"id"));
         if (consent!=null) {
             Instant expiresAt = Instant.now().plusSeconds(3600L * consent.path("retentionHours").intValue());
-            tx.update("coordination_runs",Json.text(run,"id"),Json.object("codexSessions",Json.object(
-                    "owner","local-operator","workspaceExecutionId",lease.get("id"),"expiresAt",expiresAt.toString(),
-                    "targets",targets,"entries",Json.object())));
+            ObjectNode sessions = Json.object("owner","local-operator","workspaceExecutionId",lease.get("id"),
+                    "expiresAt",expiresAt.toString(),"targets",targets,"entries",Json.object());
+            if (writer!=null) sessions.put("writeConnectionId",writer);
+            tx.update("coordination_runs",Json.text(run,"id"),Json.object("codexSessions",sessions));
         }
         ObjectNode iteration=coordination.createNextIteration(tx,Json.text(run,"id"));ObjectNode result=Json.object("executionId",execution.get("id"),"runId",run.get("id"),"iterationNumber",iteration.get("iterationNumber"));if(frozen!=null)result.set("workspace",frozen.get("path"));if(lease!=null)result.set("executionWorkspace",Json.object("workspaceExecutionId",lease.get("id"),"mode",lease.get("mode"),"path",lease.get("executionPath"),"baseHeadSha",lease.get("baseHeadSha")));return result;});}
     public static JsonNode parseAcceptanceEvidence(JsonNode input){if(input==null||input.isNull())return Json.value(null);ObjectNode source=RuntimeConnectionService.object(input,"acceptanceEvidence",Set.of("testCommand","buildCommand","lintCommand","typecheckCommand","requiredArtifacts")),out=Json.object();for(String key:List.of("testCommand","buildCommand","lintCommand","typecheckCommand"))if(source.hasNonNull(key)){JsonNode value=source.get(key);if(!value.isTextual()||value.asText().isEmpty()||value.asText().length()>1024)throw new RuntimeFailure("ACCEPTANCE_EVIDENCE_INVALID","Acceptance command exceeds bound");out.set(key,value);}if(source.hasNonNull("requiredArtifacts")){JsonNode artifacts=source.get("requiredArtifacts");if(!artifacts.isArray()||artifacts.size()>16)throw new RuntimeFailure("ACCEPTANCE_EVIDENCE_INVALID","Acceptance artifact list exceeds bound");ArrayNode list=Json.array();for(JsonNode item:artifacts){if(!item.isTextual())throw new RuntimeFailure("ACCEPTANCE_EVIDENCE_INVALID","Acceptance artifact must be text");list.add(HandoffService.truncate(item.asText(),255));}out.set("requiredArtifacts",list);}return out.isEmpty()?Json.value(null):out;}
