@@ -82,6 +82,7 @@ data directory. From the repository root, validate the sample configuration
 and run the rule tests before starting a new local collector.
 
 ```sh
+curl -fsS http://127.0.0.1:3001/metrics | promtool check metrics
 promtool check config monitoring/prometheus.yml
 promtool test rules monitoring/alerts.test.yml
 prometheus --config.file=monitoring/prometheus.yml \

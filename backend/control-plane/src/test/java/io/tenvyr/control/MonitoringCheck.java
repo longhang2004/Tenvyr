@@ -38,6 +38,10 @@ public final class MonitoringCheck {
                         "configured executor and ledger ready");
                 check(sample.path("hours").size()==24 && sample.at("/metrics/completed").asInt(-1)==0,"empty history");
                 String scrape=get(http,"/metrics");
+                for (String line : scrape.lines().filter(s -> s.startsWith("# TYPE ")).toList()) {
+                    String name=line.split(" ")[2];
+                    check(scrape.contains("# HELP "+name+" "),"Prometheus metadata for "+name);
+                }
                 check(scrape.contains("tenvyr_database_ready 1\n") && scrape.contains("tenvyr_executor_ready 1\n")
                         && scrape.contains("tenvyr_alert{reason=\"dispatch_lag\"} 0\n"),"healthy gauges");
             }

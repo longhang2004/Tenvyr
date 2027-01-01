@@ -15,11 +15,6 @@ import java.util.function.Supplier;
 final class OperationalMonitor {
     private static final List<String> ALERTS = List.of("database_unavailable","executor_unavailable",
             "recovery_stale","dispatch_lag","attempt_overdue","failure_spike","quota_paused");
-    private static final Map<String,String> GAUGES = Map.of(
-            "running","executions_running","pending","executions_pending","waiting","runs_waiting_for_human",
-            "dispatchDue","dispatch_due","oldestDueSeconds","oldest_dispatch_due_seconds",
-            "overdueAttempts","attempts_overdue","quotaPaused","steps_quota_paused",
-            "completed","executions_completed_24h","failed","executions_failed_24h","cancelled","executions_cancelled_24h");
     private final Db db;
     private final Supplier<Instant> lastSweep;
     private final String executor;
@@ -151,23 +146,39 @@ final class OperationalMonitor {
 
     private static String prometheus(JsonNode sample) {
         StringBuilder out=new StringBuilder();
-        gauge(out,"database_ready","ready".equals(sample.get("database").asText()) ? 1 : 0);
+        gauge(out,"database_ready","PostgreSQL, migration ledger and workload query are ready.",
+                "ready".equals(sample.get("database").asText()) ? 1 : 0);
         String executor=sample.get("executor").asText();
-        if (Set.of("ready","unavailable").contains(executor)) gauge(out,"executor_ready","ready".equals(executor) ? 1 : 0);
-        if (sample.hasNonNull("recoveryAgeSeconds")) gauge(out,"recovery_age_seconds",sample.get("recoveryAgeSeconds").asLong());
-        if (sample.hasNonNull("metrics")) new TreeMap<>(GAUGES).forEach((key,name) ->
-                gauge(out,name,sample.get("metrics").get(key).asLong()));
-        out.append("# TYPE tenvyr_alert gauge\n");
+        boolean probed=Set.of("ready","unavailable").contains(executor);
+        if (probed) gauge(out,"executor_ready","Local executor reports ready.","ready".equals(executor) ? 1 : 0);
+        if (sample.hasNonNull("recoveryAgeSeconds"))
+            gauge(out,"recovery_age_seconds","Time since the last completed recovery sweep.",
+                    sample.get("recoveryAgeSeconds").asLong());
+        JsonNode m=sample.get("metrics");
+        if (!m.isNull()) {
+            gauge(out,"executions_running","Currently running executions.",m.get("running").asLong());
+            gauge(out,"executions_pending","Executions awaiting startup.",m.get("pending").asLong());
+            gauge(out,"runs_waiting_for_human","Team runs waiting for an operator.",m.get("waiting").asLong());
+            gauge(out,"dispatch_due","Dispatches currently eligible for delivery.",m.get("dispatchDue").asLong());
+            gauge(out,"oldest_dispatch_due_seconds","Age of the oldest eligible dispatch, or zero when idle.",m.get("oldestDueSeconds").asLong());
+            gauge(out,"attempts_overdue","Active attempts past their deadline.",m.get("overdueAttempts").asLong());
+            gauge(out,"steps_quota_paused","Steps waiting for Codex quota.",m.get("quotaPaused").asLong());
+            gauge(out,"executions_completed_24h","Executions completed in the last 24 hours.",m.get("completed").asLong());
+            gauge(out,"executions_failed_24h","Executions failed in the last 24 hours.",m.get("failed").asLong());
+            gauge(out,"executions_cancelled_24h","Executions cancelled in the last 24 hours.",m.get("cancelled").asLong());
+        }
+        out.append("# HELP tenvyr_alert Whether the given operational alert is active.\n# TYPE tenvyr_alert gauge\n");
         for (String reason : ALERTS) {
-            if (!sample.hasNonNull("metrics") && !Set.of("database_unavailable","executor_unavailable","recovery_stale").contains(reason))
+            if (m.isNull() && !Set.of("database_unavailable","executor_unavailable","recovery_stale").contains(reason))
                 continue;
-            if (reason.equals("executor_unavailable") && !Set.of("ready","unavailable").contains(executor)) continue;
+            if (reason.equals("executor_unavailable") && !probed) continue;
             out.append("tenvyr_alert{reason=\"").append(reason).append("\"} ").append(active(sample,reason) ? 1 : 0).append('\n');
         }
         return out.toString();
     }
 
-    private static void gauge(StringBuilder out,String name,long value) {
+    private static void gauge(StringBuilder out,String name,String help,long value) {
+        out.append("# HELP tenvyr_").append(name).append(' ').append(help).append('\n');
         out.append("# TYPE tenvyr_").append(name).append(" gauge\ntenvyr_").append(name).append(' ').append(value).append('\n');
     }
 }
