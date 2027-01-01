@@ -5,7 +5,7 @@ audience:
   - developer
   - operator
   - product
-last_verified: 2026-12-30
+last_verified: 2027-01-01
 sources:
   - package.json
   - docs/reference/implementation-status.json
@@ -73,6 +73,7 @@ prose. The conflict must still be corrected rather than ignored.
 - [User manual (English)](user-manual.md)
 - [Sổ tay người dùng (Tiếng Việt)](user-manual.vi.md)
 - [Local development](operations/local-development.md)
+- [Monitoring and alerts](operations/monitoring.md)
 - [Linux desktop shell](operations/desktop-shell.md)
 - [Desktop packaging feasibility](operations/desktop-packaging.md) and [Linux measurements](reference/desktop-probe-v1.json)
 - [Interactive `tenvyr` CLI](operations/tenvyr-cli.md)

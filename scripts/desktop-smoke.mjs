@@ -176,6 +176,10 @@ try {
   await openWindow();
   console.log("WebDriver session to Workbench navigation (ms)", Math.round(performance.now() - opening));
   sampleMemory();
+  await execute("document.querySelector('a[href=\"#/monitoring\"]').click()");
+  await waitFor("paired monitoring", () => execute(`return document.querySelector("main").innerText.includes("Current workload")
+    && document.querySelector("main").innerText.includes("No active alerts")
+    && [...document.querySelectorAll(".monitor-services dd")].filter(item => item.textContent === "Ready").length === 2`));
   await exercise(execute);
   const denied = await webdriver("/session/" + session + "/execute/async", {
     script: `const done = arguments[0];

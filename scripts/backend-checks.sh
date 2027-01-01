@@ -48,6 +48,7 @@ if [ "$TENVYR_CHECK_MODE" = --integration ]; then
   node scripts/backend-canonical-check.mjs
   node scripts/backend-database-check.mjs
   run_check control-plane io.tenvyr.control.engine.EngineIntegrationCheck --integration
+  run_check control-plane io.tenvyr.control.MonitoringCheck
   run_check control-plane io.tenvyr.control.ControlIntegrationCheck
   run_check control-plane io.tenvyr.control.ControlKafkaIntegrationCheck
   run_check control-plane io.tenvyr.control.RuntimeIntegrationCheck

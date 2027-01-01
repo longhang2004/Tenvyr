@@ -646,3 +646,31 @@ describe("TenvyrApiClient", () => {
     }
   });
 });
+
+test("monitoring preserves unavailable readings and rejects incomplete or contradictory health data", async () => {
+  const old = globalThis.fetch;
+  const client = new TenvyrApiClient("http://gateway.test");
+  const counters = { completed: 1, failed: 0, cancelled: 0 };
+  const metrics = { ...counters, running: 2, pending: 1, waiting: 0, dispatchDue: 0,
+    oldestDueSeconds: 0, overdueAttempts: 0, quotaPaused: 0 };
+  const good = { sampledAt: "2027-01-01T12:00:00.000Z", executor: "ready", database: "ready",
+    recoveryAgeSeconds: 0, alerts: [], metrics,
+    hours: Array.from({ length: 24 }, (_, i) => ({ ...counters, completed: Number(i === 23) })) };
+  let response = good;
+  globalThis.fetch = async (url, options) => {
+    assert.equal(url, "http://gateway.test/api/workbench/monitoring");
+    assert.ok(options.signal);
+    return Response.json(response);
+  };
+  try {
+    assert.deepEqual(await client.getMonitoring(), good);
+    response = { ...good, database: "postgres-unreachable", alerts: ["database_unavailable"], metrics: null, hours: [] };
+    assert.equal((await client.getMonitoring()).metrics, null);
+    for (const change of [{ executor: "REDACTED" }, { database: "postgres-unreachable" },
+      { metrics: null }, { metrics: { ...metrics, dispatchDue: -1 } }, { hours: good.hours.slice(1) },
+      { alerts: ["private-server-message"] }, { sampledAt: "bad" }, { executor: "unavailable" }]) {
+      response = { ...good, ...change };
+      await assert.rejects(client.getMonitoring(), /malformed response/);
+    }
+  } finally { globalThis.fetch = old; }
+});

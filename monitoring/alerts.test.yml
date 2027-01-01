@@ -1,0 +1,32 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 15s
+    input_series:
+      - series: 'up{job="tenvyr",instance="localhost:3001"}'
+        values: '1 0 0 0 0 0 1'
+      - series: 'tenvyr_alert{job="tenvyr",instance="localhost:3001",reason="dispatch_lag"}'
+        values: '1 1 1 1 1 1 0'
+      - series: 'tenvyr_alert{job="tenvyr",instance="localhost:3001",reason="quota_paused"}'
+        values: '0 1 0 0 0 0 0'
+    alert_rule_test:
+      - eval_time: 30s
+        alertname: TenvyrControlPlaneDown
+        exp_alerts: []
+      - eval_time: 45s
+        alertname: TenvyrControlPlaneDown
+        exp_alerts:
+          - exp_labels: { job: tenvyr, instance: "localhost:3001", severity: critical }
+            exp_annotations: { summary: "Tenvyr control plane scrape failed" }
+      - eval_time: 60s
+        alertname: TenvyrOperatorAction
+        exp_alerts:
+          - exp_labels: { job: tenvyr, instance: "localhost:3001", reason: dispatch_lag, severity: warning }
+            exp_annotations: { summary: "Tenvyr alert persists (dispatch_lag)" }
+      - eval_time: 90s
+        alertname: TenvyrOperatorAction
+        exp_alerts: []
+      - eval_time: 90s
+        alertname: TenvyrControlPlaneDown
+        exp_alerts: []

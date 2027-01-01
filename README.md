@@ -30,6 +30,7 @@ instead of starting the development stack.
 
 | Use case | Guide |
 | --- | --- |
+| Inspect service health, waiting work and 24-hour outcomes | [Monitoring and alerts](docs/operations/monitoring.md) |
 | Check Codex login and version after the backend build | [Run `pnpm codex:check`](docs/architecture/executors/native-integrations.md#operator-diagnostics) |
 | Let one Codex worker edit a separate Git worktree | [CLI consent and review](docs/operations/tenvyr-cli.md#worker-write-access) |
 | Install a signed Linux package or build the desktop app | [Desktop setup and rollback](docs/operations/desktop-shell.md#signed-linux-distribution) |

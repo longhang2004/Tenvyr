@@ -74,7 +74,7 @@ public final class GatewayCheck {
         try(var paths=Files.walk(dir)){for(Path p:paths.sorted(Comparator.reverseOrder()).toList())Files.delete(p);}
     }
     private static void routes()throws Exception {
-        check(GatewayRoutes.ROUTES.size()==52,"all forwarded routes");
+        check(GatewayRoutes.ROUTES.size()==53,"all forwarded routes");
         check(GatewayRoutes.ROUTES.stream().anyMatch(route->route.method().equals("GET")&&route.pattern().equals("/api/workbench/executions/:executionId/diff")&&!route.body()),"read-only worktree evidence");
         check(GatewayRoutes.ROUTES.stream().anyMatch(route->route.method().equals("POST")&&route.pattern().equals("/api/workbench/commands/executions/:executionId/continue")&&route.body()),"continuation forwards the request body");
         for(GatewayRoutes.Route route:GatewayRoutes.ROUTES) {

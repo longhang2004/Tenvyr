@@ -121,7 +121,7 @@ public final class GatewayRoutes {
     private static List<Route> routes() {
         List<Route> routes=new ArrayList<>();
         add(routes,"POST","pipelines");
-        add(routes,"GET","connections","connections/templates","connections/:connectionId","workbench/connections","workbench/attention","workbench/onboarding/:runtimeKind");
+        add(routes,"GET","connections","connections/templates","connections/:connectionId","workbench/connections","workbench/attention","workbench/monitoring","workbench/onboarding/:runtimeKind");
         add(routes,"POST","connections");add(routes,"PATCH","connections/:connectionId");
         add(routes,"GET","model-sources");add(routes,"POST","model-sources","model-sources/:sourceId/test","model-sources/:sourceId/refresh");add(routes,"PATCH","model-sources/:sourceId");add(routes,"DELETE","model-sources/:sourceId");
         add(routes,"POST","provider-discovery/discover","provider-discovery/refresh-models","provider-discovery/auth-methods","provider-discovery/commands/test-target","provider-discovery/commands/oauth-begin","provider-discovery/commands/oauth-complete","provider-discovery/commands/oauth-cancel");

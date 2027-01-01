@@ -570,3 +570,96 @@ code, pre {
     max-width: 100%;
   }
 }
+
+/* Shared monitoring view in Next.js and the offline desktop bundle. */
+.monitor-badge {
+  margin-left: auto;
+  color: #ffce79;
+  background: var(--accent-amber-subtle);
+  padding: 0.1rem 0.4rem;
+  border-radius: 5px;
+  font-weight: 700;
+}
+.monitor { font-size: 0.875rem; font-variant-numeric: tabular-nums; gap: 1.125rem; }
+.monitor h1 { font-size: 1.65rem; }
+.monitor h2 { font-size: 1rem; }
+.monitor a { display: inline-flex; align-items: center; gap: 4px; color: #8bbaff; }
+.monitor-heading, .monitor-services dl > div, .monitor-axis {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.65rem;
+}
+.monitor-heading { flex-wrap: wrap; }
+.monitor-heading p, .monitor-heading span, .monitor-caption, .monitor-work dt,
+.monitor-alert p, .monitor-axis, .monitor-totals div > span, .monitor-empty {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+.monitor-alerts, .monitor-clear {
+  border: 1px solid rgba(245,158,11,0.25);
+  border-radius: var(--radius-lg);
+  background: rgba(245,158,11,0.055);
+  padding: 0 1.125rem;
+}
+.monitor-clear, .monitor-alert {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-block: 0.875rem;
+}
+.monitor-clear { color: #6ee7bc; background: rgba(16,185,129,0.07); border-color: rgba(16,185,129,0.25); }
+.monitor-alert > svg, .monitor-alert strong { color: #ffce79; flex-shrink: 0; }
+.monitor-alert + .monitor-alert, .monitor-services dl > div + div { border-top: 1px solid var(--border-color); }
+.monitor-alert a { margin-left: auto; white-space: nowrap; }
+.monitor-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(330px,1fr); gap: 1.125rem; }
+.monitor-totals { display: flex; gap: clamp(1rem,4vw,3.25rem); margin: 1rem 0; }
+.monitor-totals div > span { display: flex; align-items: center; gap: 6px; text-transform: capitalize; }
+.monitor-totals i { width: 8px; height: 8px; border-radius: 2px; }
+.monitor-totals strong { font-size: 1.5rem; font-weight: 600; }
+.monitor-completed { background: #35cba1; }
+.monitor-failed { background: #fa8185; }
+.monitor-cancelled { background: #8593b0; }
+.monitor-chart {
+  display: grid;
+  grid-template-columns: repeat(24,1fr);
+  height: 116px;
+  background: repeating-linear-gradient(to top, var(--border-color) 0 1px, transparent 1px 25%);
+}
+.monitor-chart button {
+  display: flex;
+  flex-direction: column-reverse;
+  background: none;
+  border: 0;
+  padding: 0 clamp(1px,0.18vw,3px);
+  min-height: 0;
+  cursor: pointer;
+}
+.monitor-chart button[aria-pressed="true"] { background: rgba(125,171,255,0.16); }
+.monitor-chart button span { pointer-events: none; width: 100%; border-radius: 2px; }
+.monitor-axis { margin-top: 0.35rem; font-family: var(--font-mono); }
+.monitor-axis, .monitor-caption { font-size: 0.75rem; }
+.monitor-caption { margin-top: 1rem; }
+.monitor-empty { padding: 3rem 0; text-align: center; border-top: 1px solid var(--border-color); }
+.monitor-services dl { margin-top: 0.5rem; }
+.monitor-services dl > div { padding: 0.85rem 0; }
+.monitor-services dt, .monitor-services dd { display: flex; gap: 8px; align-items: center; }
+.monitor-services dt svg { color: var(--text-secondary); }
+.monitor-services dd { font-size: 0.8rem; font-weight: 600; text-align: right; }
+.monitor-services dd::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.monitor-ok { color: #58d9ad; }
+.monitor-unknown { color: var(--text-secondary); }
+.monitor-bad { color: #fa9398; }
+.monitor-work { margin-top: 1rem; display: grid; grid-template-columns: repeat(auto-fit,minmax(100px,1fr)); gap: 1rem; }
+.monitor-work dd { font-size: 1.2rem; font-weight: 600; margin-top: 4px; }
+@media (max-width: 1090px) {
+  .monitor-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (max-width: 565px) {
+  .monitor .card { padding: 1rem; }
+  .monitor-alert { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 0.5rem; }
+  .monitor-alert a { margin: 0; grid-column: 2; }
+  .monitor-totals { justify-content: space-between; gap: 4px; }
+  .monitor-totals div > span { font-size: 0.72rem; }
+  .monitor-services dt { font-size: 0.82rem; }
+}
